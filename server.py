@@ -196,6 +196,10 @@ class App(BaseHTTPRequestHandler):
         pass  # the default log would print the key
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # on Windows this would let another program share the port
+
+
 def get_key():
     if not KEY_FILE.exists():
         KEY_FILE.write_text(secrets.token_urlsafe(24), encoding="utf-8")
@@ -216,7 +220,10 @@ def main():
     options = options.parse_args()
     DATA.mkdir(exist_ok=True)
     App.key = get_key()
-    server = ThreadingHTTPServer(("0.0.0.0" if options.phone else "127.0.0.1", PORT), App)
+    try:
+        server = Server(("0.0.0.0" if options.phone else "127.0.0.1", PORT), App)
+    except OSError:
+        raise SystemExit(f"Port {PORT} is busy. Is RTG already running in another window?")
     here = f"http://localhost:{PORT}/?key={App.key}"
     print("RTG is running. Press Ctrl+C to stop it.\n\nOn this computer:\n" + here)
     if options.phone:

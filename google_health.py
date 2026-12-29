@@ -120,7 +120,10 @@ def log_in(client):
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     })
-    with HTTPServer(("localhost", PORT), Callback) as server:
+    class Server(HTTPServer):
+        allow_reuse_address = os.name != "nt"  # on Windows this would let another program share the port
+
+    with Server(("localhost", PORT), Callback) as server:
         print("Opening Google's login page. If nothing opens, use this link:\n" + address)
         webbrowser.open(address)
         while not result:
