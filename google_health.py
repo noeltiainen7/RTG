@@ -5,9 +5,12 @@ Later runs: reuse token.json, so no browser is needed.
 
 client_secret.json, token.json and data/ are private and are in .gitignore.
 """
+import base64
 import concurrent.futures
 import datetime as dt
+import hashlib
 import json
+import os
 import pathlib
 import secrets
 import time
@@ -78,12 +81,16 @@ def load_client():
 
 def save_token(token):
     token["expires_at"] = time.time() + token["expires_in"] - 60
-    TOKEN_FILE.write_text(json.dumps(token, indent=2), encoding="utf-8")
+    temporary = TOKEN_FILE.with_suffix(".tmp.json")  # a crash can't leave half a login behind
+    temporary.write_text(json.dumps(token, indent=2), encoding="utf-8")
+    os.replace(temporary, TOKEN_FILE)
 
 
 def log_in(client):
     """Open Google's login page and wait for the browser to come back with a code."""
     state = secrets.token_urlsafe(24)  # proves that the answer belongs to this login
+    verifier = secrets.token_urlsafe(48)  # PKCE: a stolen login code is useless without this
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     result = {}
 
     class Callback(BaseHTTPRequestHandler):
@@ -110,6 +117,8 @@ def log_in(client):
         "access_type": "offline",
         "prompt": "consent",
         "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
     })
     with HTTPServer(("localhost", PORT), Callback) as server:
         print("Opening Google's login page. If nothing opens, use this link:\n" + address)
@@ -122,6 +131,7 @@ def log_in(client):
         "client_id": client["client_id"],
         "client_secret": client["client_secret"],
         "code": result["code"],
+        "code_verifier": verifier,
         "redirect_uri": REDIRECT,
         "grant_type": "authorization_code",
     }))
@@ -244,6 +254,17 @@ def get_steps_by_hour(token, today):
     return hours
 
 
+def get_steps_by_day(token, first_day, today):
+    def midnight(day):
+        return {"date": {"year": day.year, "month": day.month, "day": day.day}, "time": {}}
+
+    answer = send(f"{API_URL}/dataTypes/steps/dataPoints:dailyRollUp", token=token, body={
+        "range": {"start": midnight(first_day), "end": midnight(today + dt.timedelta(days=1))},
+        "windowSizeDays": 1, "dataSourceFamily": WEARABLE})
+    return {date_text(point["civilStartTime"]["date"]): int(point.get("steps", {}).get("countSum", 0))
+            for point in answer.get("rollupDataPoints", [])}
+
+
 def get_workouts(token, first_day):
     result = []
     for point in points(token, "exercise", f'exercise.interval.civil_start_time >= "{first_day}"'):
@@ -277,16 +298,28 @@ def get_everything():
     token = get_access_token()
     now = dt.datetime.now()
     month_ago = now.date() - dt.timedelta(days=30)
-    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+    with concurrent.futures.ThreadPoolExecutor(7) as pool:
         jobs = {
             "nights": pool.submit(get_nights, token, month_ago),
             "restingHeartRate": pool.submit(get_resting_heart_rate, token, month_ago),
             "hrv": pool.submit(get_hrv, token, month_ago),
             "steps": pool.submit(get_steps_by_hour, token, now.date()),
+            "stepsByDay": pool.submit(get_steps_by_day, token, now.date() - dt.timedelta(days=13), now.date()),
             "workouts": pool.submit(get_workouts, token, month_ago),
             "weights": pool.submit(get_weights, token, now.date() - dt.timedelta(days=60)),
         }
-        data = {name: job.result() for name, job in jobs.items()}
+    data, missing = {}, []
+    for name, job in jobs.items():
+        try:
+            data[name] = job.result()
+        except LoginNeeded:
+            raise
+        except (HealthError, LookupError, TypeError, ValueError, AttributeError) as error:
+            missing.append((name, error))  # one odd answer shouldn't hide everything else
+    if not data:
+        known = [str(error) for _, error in missing if isinstance(error, HealthError)]
+        raise HealthError(known[0] if known else "Google's answers looked different than expected.")
+    data["missing"] = [name for name, _ in missing]
     data["updated"] = now.isoformat(timespec="minutes")
     return data
 

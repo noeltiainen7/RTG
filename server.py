@@ -26,9 +26,11 @@ DATA = HERE / "data"
 KEY_FILE = DATA / "key.txt"
 STATE_FILE = DATA / "state.json"    # tags, weights, workouts and goals
 HEALTH_FILE = DATA / "health.json"  # the last answer from Google
+BACKUPS = 14                        # days of state.json to keep
 PORT = 8000
 FRESH_SECONDS = 5 * 60
-MAX_BODY = 12_000_000
+MAX_PICTURE = 12_000_000
+MAX_STATE = 2_000_000
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 
 state_lock = threading.Lock()
@@ -58,12 +60,31 @@ def get_health():
             health = google_health.get_everything()
         except google_health.HealthError as error:
             return load(HEALTH_FILE, None), str(error)
+        except Exception as error:  # a surprise in the data must not stop the app from opening
+            return load(HEALTH_FILE, None), f"Couldn't read Google's answer ({type(error).__name__})."
+        missing = health.pop("missing", [])
+        old = load(HEALTH_FILE, None) or {}
+        for name in missing:
+            health[name] = old.get(name, [] if name in ("nights", "workouts") else {})
         store(HEALTH_FILE, health)
-        return health, None
+        names = {"nights": "sleep", "restingHeartRate": "resting heart rate", "hrv": "heart rate variability",
+                 "stepsByDay": "daily steps"}
+        problem = "Couldn't update: " + ", ".join(names.get(n, n) for n in missing) + "." if missing else None
+        return health, problem
+
+
+def back_up():
+    """Keep one copy of my own notes per day, so a mistake can be undone."""
+    copy = DATA / f"state-{time.strftime('%Y-%m-%d')}.json"
+    if STATE_FILE.exists() and not copy.exists():
+        copy.write_bytes(STATE_FILE.read_bytes())
+        for old in sorted(DATA.glob("state-*.json"))[:-BACKUPS]:
+            old.unlink()
 
 
 class App(BaseHTTPRequestHandler):
     key = ""
+    timeout = 30  # drop connections that go quiet
 
     def reply(self, code, body, kind="application/json", extra=()):
         if kind == "application/json":
@@ -92,17 +113,31 @@ class App(BaseHTTPRequestHandler):
             return False
         return bool(cookie) and self.has_key(cookie.value)
 
+    def from_the_app(self):
+        """Other sites, and other programs on localhost, must not be able to change anything."""
+        origin = urllib.parse.urlparse(self.headers.get("Origin", "")).netloc
+        kind = self.headers.get("Content-Type", "").split(";")[0]
+        return origin == self.headers.get("Host") and kind == "application/json"
+
+    def send_page(self, extra=()):
+        nonce = secrets.token_urlsafe(16)  # only the script with this code may run
+        page = (HERE / "index.html").read_text(encoding="utf-8")
+        page = page.replace("<html ", "<html data-live ", 1)  # real data instead of the demo
+        page = page.replace("<script>", f'<script nonce="{nonce}">')
+        rules = (f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; img-src 'self' data: blob:; "
+                 "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        self.reply(200, page, "text/html", [("Content-Security-Policy", rules), *extra])
+
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/":
             given = urllib.parse.parse_qs(url.query).get("key", [""])[0]
-            page = (HERE / "index.html").read_text(encoding="utf-8")
-            page = page.replace("<html ", "<html data-live ", 1)  # real data instead of the demo
             if self.has_key(given):
                 cookie = f"rtg={self.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"
-                self.reply(200, page, "text/html", [("Set-Cookie", cookie)])
+                self.send_page([("Set-Cookie", cookie)])
             elif self.allowed():
-                self.reply(200, page, "text/html")
+                self.send_page()
             else:
                 self.reply(403, "Open RTG with the full link that server.py prints.", "text/plain")
         elif url.path == "/icon.png":  # the phone asks for the icon without the key
@@ -120,9 +155,11 @@ class App(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.reply(403, {"error": "Open RTG with the full link that server.py prints."})
+        if not self.from_the_app():
+            return self.reply(403, {"error": "Only the app itself can do that."})
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= MAX_BODY:
+            if not 0 < size <= (MAX_PICTURE if self.path == "/api/workout" else MAX_STATE):
                 self.close_connection = True
                 return self.reply(413, {"error": "That file is too big."})
             sent = json.loads(self.rfile.read(size))
@@ -142,6 +179,7 @@ class App(BaseHTTPRequestHandler):
             saved = load(STATE_FILE, {"rev": 0, "state": None})
             if rev != saved["rev"]:  # another device saved in between
                 return self.reply(409, saved)
+            back_up()
             store(STATE_FILE, {"rev": rev + 1, "state": state})
         self.reply(200, {"rev": rev + 1})
 
