@@ -46,6 +46,7 @@ section>.scene{max-width:none;padding:0;position:relative}
 .moon{position:absolute;right:0;top:0;width:230px;height:210px;pointer-events:none}.hero>div{position:relative}
 .hey{font-size:19px;font-weight:600;margin-top:18px}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-weight:600}.key i{display:inline-block;width:18px;height:12px;border-radius:4px;margin-right:7px}
+.how{margin:0 0 12px;padding-left:22px}.how li{padding:5px 0}a{color:inherit}
 .looks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.looks button{padding:8px 8px 10px;height:auto;display:grid;gap:8px;justify-items:center}
 .looks button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.looks svg{border-radius:8px;height:64px}
 button,input{font:inherit;color:inherit}
@@ -178,6 +179,7 @@ const isGym=w=>/STRENGTH|WEIGHT|WORKOUT|CROSSFIT|HIIT|CIRCUIT/.test(w.type);
 const gymDays=()=>new Set([...H.workouts.filter(isGym).map(w=>dayOf(w.start)),...S.sessions.map(s=>iso(s.t))]);
 const parts=n=>({time:Math.min(50,Math.round(50*n.asleep/480)),deep:Math.min(25,Math.round(25*((n.deep+n.rem)/(n.asleep||1))/.42)),calm:clamp(Math.round(25-n.awake/4),0,25)});
 const cost=w=>{const z=w.zones,all=z.light+z.moderate+z.vigorous+z.peak;return Math.min(40,all?z.light*.15+z.moderate*.3+z.vigorous*.45+z.peak*.6:Math.min(w.minutes,120)*.2)};
+const heart=w=>Object.values(w.zones).some(m=>m>0);
 const work=()=>{
   const gym=gymDays(),nights=H.nights.map(n=>{const p=parts(n),day=dayOf(n.start);return{...n,t:noon(n.date),p,score:p.time+p.deep+p.calm,tags:n.tags||[...new Set([...(S.days[day]||[]),...(gym.has(day)?['Gym']:[])])]}});
   const last=nights.at(-1),before=nights.slice(0,-1),now=+new Date(H.updated),today=iso(now);
@@ -191,7 +193,7 @@ const work=()=>{
       const P=o.P={wake,sleep:Math.round(last.score*.6),rhr:o.rhr&&o.rhrU?clamp(Math.round(15+(o.rhrU-o.rhr)*1.5),0,20):15,hrv:o.hrv&&o.hrvU?clamp(Math.round(15+(o.hrv-o.hrvU)*.5),0,20):15};
       P.start=P.sleep+P.rhr+P.hrv;
       /* The same workout can come from both the band and the gym app: keep the band's, it has heart rate */
-      const list=[];H.workouts.filter(w=>+new Date(w.start)>=wake).sort((a,b)=>cost(b)-cost(a)).forEach(w=>{const a=+new Date(w.start),b=a+Math.min(w.minutes,120)*6e4;if(!list.some(x=>a<x.b&&b>x.a))list.push({a,b,c:cost(w)})});
+      const list=[];H.workouts.filter(w=>+new Date(w.start)>=wake).sort((a,b)=>heart(b)-heart(a)||cost(b)-cost(a)).forEach(w=>{const a=+new Date(w.start),b=a+Math.min(w.minutes,120)*6e4;if(!list.some(x=>a<x.b&&b>x.a))list.push({a,b,c:cost(w)})});
       const upTo=t=>{let up=(t-wake)/36e5*2;for(const [h,s] of Object.entries(H.steps)){const a=+new Date(h+':00');if(a+36e5>wake)up+=s/1000*clamp((t-a)/36e5,0,1)}
         return[up,list.reduce((s,w)=>s+w.c*clamp((t-w.a)/(w.b-w.a||1),0,1),0)]};
       const [u,g]=upTo(now);P.up=Math.round(u);P.gym=Math.round(g);P.now=Math.max(0,P.start-P.up-P.gym);P.list=list;
@@ -289,6 +291,13 @@ ${LIVE&&G.some(g=>g.w)?'<p class="soft sm" style="margin-top:12px">Sessions with
 
 const avg7=()=>{const w=weights();return w.map(x=>({t:x.t,kg:x.kg,a:mean(w.filter(y=>y.t<=x.t&&x.t-y.t<6.5*DAY).map(y=>y.kg))}))};
 const goal=()=>S.target??(weights().length?Math.round(weights().at(-1).kg*2)/2:75);
+let widgetCode='';
+const onPhone=!['localhost','127.0.0.1'].includes(location.hostname);
+const widgetHelp=()=>`<section style="padding-top:0"><div><h2>iPhone widget</h2>${onPhone?`<ol class="how"><li>Get the free app <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>.</li><li>Copy the code here.<br><button class="go" data-do="copy" style="margin:8px 0 4px">Copy widget code</button></li><li>In Scriptable, tap + and paste. Name it RTG, then press play once.</li><li>Hold your home screen, add a Scriptable widget, then hold the widget, choose Edit and pick RTG.</li></ol><p class="soft sm">The code has your private key in it, so don’t send it to anyone.</p>`:'<p>Open RTG on your phone and come back here to add the widget.</p>'}</div></section>`;
+/* Copying only works right after a tap, so the code is fetched before it's needed */
+const getWidget=async()=>{try{const r=await fetch('widget.js');if(r.ok)widgetCode=(await r.text()).replace('ADDRESS_GOES_HERE',location.origin)}catch{}};
+const copyWidget=()=>{if(!widgetCode){getWidget();return toast('Still loading the code. Try again in a second.')}
+  const t=document.createElement('textarea');t.value=widgetCode;t.readOnly=true;t.style.cssText='position:fixed;top:0;opacity:0';document.body.append(t);t.select();t.setSelectionRange(0,widgetCode.length);const ok=document.execCommand('copy');t.remove();toast(ok?'Copied. Now paste it in Scriptable.':'Copying didn’t work in this browser')};
 const goals=()=>{const w=avg7(),z=w.at(-1),T=goal(),from=w.filter(x=>since(x.t)>=28).at(-1)||w[0],span=z?(z.t-from.t)/DAY:0,wk=span>=7?(z.a-from.a)/span*7:0,left=z?T-z.a:0;
 const weeks=wk&&left/wk>0?Math.ceil(left/wk):0,mon=(new Date(ago(0)).getDay()+6)%7,done=[...D.gym].filter(d=>since(noon(d))<=mon&&since(noon(d))>=0).length;
 return`<section class="hero green"><div><h1>Weight, weekly average</h1><p class="big">${z?num(z.a):'–'}<small>kg</small></p>
@@ -298,7 +307,7 @@ ${w.length>1?'<svg id="wt" height="190" style="margin:20px 0 4px" role="img" ari
 <section><div><h2>Gym this week</h2><p>${done} of ${S.perWeek} days${done>=S.perWeek?'. Goal reached.':''}</p><div class="blocks" aria-hidden="true">${Array.from({length:Math.max(S.perWeek,done)},(_,i)=>`<i class="${i<done?'on':''}"></i>`).join('')}</div></div></section>
 <section style="padding-top:0"><div><h2>Your targets</h2><dl>${[['target','Weight',num(T)+' kg'],['perWeek','Gym days a week',S.perWeek],['stepGoal','Steps a day',num(S.stepGoal)]].map(([k,n,v])=>`<div style="align-items:center"><dt>${n}</dt><dd class="step"><button data-step="${k},-1" aria-label="Lower ${n}">−</button><b>${v}</b><button data-step="${k},1" aria-label="Raise ${n}">+</button></dd></div>`).join('')}</dl></div></section>
 <section style="padding-top:0"><div><h2>Make it yours</h2><label class="sm soft" for="name">Your name</label><input id="name" maxlength="20" autocomplete="given-name" value="${esc(S.name)}" style="margin:4px 0 18px">
-<div class="looks">${Object.entries(LOOKS).map(([k,l])=>`<button data-look="${k}" aria-pressed="${S.look===k}"><svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0H96V64H0Z" fill="${l[1]}"/><circle cx="66" cy="24" r="12" fill="${l[2]}"/><path d="M0 48L22 22L42 46L60 30L96 52V64H0Z" fill="${l[3]}"/><path d="M0 48Q48 42 96 48V64H0Z" fill="${l[4]}"/></svg>${l[0]}</button>`).join('')}</div></div></section>`};
+<div class="looks">${Object.entries(LOOKS).map(([k,l])=>`<button data-look="${k}" aria-pressed="${S.look===k}"><svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0H96V64H0Z" fill="${l[1]}"/><circle cx="66" cy="24" r="12" fill="${l[2]}"/><path d="M0 48L22 22L42 46L60 30L96 52V64H0Z" fill="${l[3]}"/><path d="M0 48Q48 42 96 48V64H0Z" fill="${l[4]}"/></svg>${l[0]}</button>`).join('')}</div></div></section>${LIVE?widgetHelp():''}`};
 
 /* ---- charts ---- */
 const readout=(svg,note,xs,say,def)=>{const n=$(note),set=i=>{n.textContent=say(i);svg.querySelectorAll('[data-i]').forEach(e=>e.style.opacity=+e.dataset.i===i?1:(e.dataset.off||0))};
@@ -350,7 +359,7 @@ const send=async()=>{if(sending||!dirty)return;sending=true;dirty=false;
   sending=false;if(dirty){clearTimeout(saver);saver=setTimeout(send,5000)}};
 const save=()=>{if(LIVE){dirty=true;clearTimeout(saver);saver=setTimeout(send,400)}else try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const VIEWS={today,sleep,gym,goals},app=$('#app');let cur='';
-const render=()=>{if(!H)return;D=work();const h=location.hash.slice(1),k=VIEWS[h]?h:'today';document.documentElement.dataset.look=S.look;app.innerHTML=VIEWS[k]();const top=$('.hero',app);$('meta[name=theme-color]').content=getComputedStyle(top||document.body).backgroundColor;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));draw();if(k!==cur){cur=k;scrollTo(0,0)}};
+const render=()=>{if(!H)return;D=work();const h=location.hash.slice(1),k=VIEWS[h]?h:'today';document.documentElement.dataset.look=S.look;app.innerHTML=VIEWS[k]();const top=$('.hero',app);$('meta[name=theme-color]').content=getComputedStyle(top||document.body).backgroundColor;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));draw();if(LIVE&&k==='goals'&&onPhone&&!widgetCode)getWidget();if(k!==cur){cur=k;scrollTo(0,0)}};
 const change=()=>{save();render()};
 const message=(h,p)=>app.innerHTML=`<section class="hero sky" style="min-height:60vh"><div><b class="logo">RTG</b><h1 style="margin-top:16px">${h}</h1><p class="say" style="margin-top:10px">${esc(p)}</p>${h==='Loading'?'':'<button data-do="again" style="margin-top:18px">Try again</button>'}</div></section>`;
 const start=async()=>{
@@ -383,6 +392,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   else if(d.del){const old=S.sessions;S.sessions=old.filter(s=>s.id!==d.del);change();toast('Workout deleted',()=>S.sessions=old)}
   else if(d.look){S.look=d.look;change();$(`button[data-look=${d.look}]`).focus({preventScroll:true})}
   else if(d.do==='walk')walker();
+  else if(d.do==='copy')copyWidget();
   else if(d.do==='why'){why=!why;render()}
   else if(d.do==='again')start();
   else if(d.do==='example'){pic=null;example()}

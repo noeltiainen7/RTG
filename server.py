@@ -20,6 +20,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import google_health
+import scores
 
 HERE = pathlib.Path(__file__).parent
 DATA = HERE / "data"
@@ -107,6 +108,9 @@ class App(BaseHTTPRequestHandler):
         return secrets.compare_digest(given.encode(), self.key.encode())
 
     def allowed(self):
+        """The app sends the key as a cookie, the widget sends it as a header."""
+        if self.has_key(self.headers.get("Authorization", "").removeprefix("Bearer ")):
+            return True
         try:
             cookie = http.cookies.SimpleCookie(self.headers.get("Cookie", "")).get("rtg")
         except http.cookies.CookieError:
@@ -149,6 +153,17 @@ class App(BaseHTTPRequestHandler):
             with state_lock:
                 saved = load(STATE_FILE, {"rev": 0, "state": None})
             self.reply(200, {"health": health, "problem": problem, **saved})
+        elif url.path == "/api/widget":
+            health, problem = get_health()
+            with state_lock:
+                state = load(STATE_FILE, {"state": None})["state"]
+            if health:
+                self.reply(200, scores.widget(health, state))
+            else:
+                self.reply(503, {"error": problem})
+        elif url.path == "/widget.js":
+            code = (HERE / "widget.js").read_text(encoding="utf-8").replace("KEY_GOES_HERE", self.key)
+            self.reply(200, code, "text/plain")
         else:
             self.reply(404, {"error": "Not found"})
 

@@ -4,7 +4,7 @@
 
 A simple health dashboard for iPhone, made for the Fitbit Air. It shows only the things I want to check.
 
-**Status:** works with my real data on my own computer. Opening it on the phone over Wi-Fi is built and comes next. The picture above uses made-up numbers.
+**Status:** works with my real data on my own computer. The phone version and the widget are built, and trying them on my iPhone comes next. The picture above uses made-up numbers.
 
 ## Why
 The Google Health app has a lot in it, and I mostly want to see how I slept, how much I moved and how my training is going. I also want to see how my days affect my sleep, and how my lifts are improving.
@@ -15,6 +15,7 @@ The Google Health app has a lot in it, and I mostly want to see how I slept, how
 - **Tags:** mark things like late coffee or gym, and compare sleep after days with and without them
 - **Gym:** add a workout from a screenshot, check it, and follow the best set of each lift, with the plates to put on the bar
 - **Goals:** weight trend, gym days per week and steps
+- **Widget:** power level, sleep score, steps and gym days on the iPhone home screen or lock screen
 - Three colour looks, dark mode, and something hidden for leg day
 
 ## How it works
@@ -23,6 +24,8 @@ The Google Health app has a lot in it, and I mostly want to see how I slept, how
 | `google_health.py` | Logs in with Google and reads sleep, heart rate, steps, workouts and weight from the Google Health API |
 | `server.py` | Small private server: gives the app its data and saves tags, weights and workouts |
 | `read_workout.py` | Sends a workout screenshot to the Claude API and gets back exercises, sets, reps and weights |
+| `scores.py` | The numbers for the widget, with the same formulas as the app |
+| `widget.js` | The widget, which runs in the free app [Scriptable](https://scriptable.app) |
 | `index.html` | The whole app. Opened on its own, it runs as a demo with made-up numbers |
 | `test_rtg.py` | Tests for the data reading and the server's rules |
 
@@ -56,6 +59,8 @@ The first nights have no "usual" to compare with, so recovery gets a middle scor
 3. Save its JSON file here as `client_secret.json`
 4. Run `python google_health.py` once to log in
 5. Run `python server.py`, or `python server.py --phone` to open it on a phone too
+
+**On the iPhone:** open the phone link in Safari and choose Share, then Add to Home Screen. The steps for the widget are in the app, at the bottom of Goals.
 
 **Screenshot reading:** run `pip install -r requirements.txt`, then copy `.env.example` to `.env` and put a Claude API key in it. Signing in with `ant auth login` works too ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
 

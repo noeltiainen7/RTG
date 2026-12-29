@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 import google_health
+import scores
 import server
 
 OFFSET = "7200s"  # two hours ahead of UTC
@@ -58,6 +59,37 @@ class ReadingGoogleData(unittest.TestCase):
         self.assertEqual((data["missing"], data["nights"]), (["hrv"], ["ok"]))
 
 
+HEALTH = {
+    "nights": [{"date": "2026-01-07", "start": "2026-01-06T23:00", "end": "2026-01-07T07:00",
+                "asleep": 480, "awake": 20, "deep": 100, "rem": 110}],
+    "restingHeartRate": {"2026-01-07": 55}, "hrv": {"2026-01-07": 50},
+    "steps": {"2026-01-06T12": 5000, "2026-01-07T08": 2000},
+    "workouts": [{"start": "2026-01-07T09:00", "end": "2026-01-07T10:00", "type": "STRENGTH_TRAINING", "minutes": 60,
+                  "zones": {"light": 40, "moderate": 20, "vigorous": 0, "peak": 0}}],
+    "weights": {}, "updated": "2026-01-07T12:00",
+}
+
+
+class WidgetNumbers(unittest.TestCase):
+    def test_power_level(self):
+        # sleep 95 gives 57, both recovery parts 15; five hours awake take 10, steps 2, the workout 12
+        self.assertEqual(scores.sleep_score(HEALTH["nights"][0]), 95)
+        self.assertEqual(scores.power_level(HEALTH), 57 + 15 + 15 - 12 - 12)
+
+    def test_the_same_workout_from_two_apps_counts_once(self):
+        copy = {**HEALTH["workouts"][0], "start": "2026-01-07T09:05", "minutes": 720,
+                "zones": {"light": 0, "moderate": 0, "vigorous": 0, "peak": 0}}
+        twice = {**HEALTH, "workouts": [*HEALTH["workouts"], copy]}
+        self.assertEqual(scores.power_level(twice), scores.power_level(HEALTH))
+
+    def test_an_old_night_gives_no_power_level(self):
+        self.assertIsNone(scores.power_level({**HEALTH, "updated": "2026-01-09T12:00"}))
+
+    def test_steps_and_gym_days(self):
+        numbers = scores.widget(HEALTH, None)
+        self.assertEqual((numbers["steps"], numbers["gym"], numbers["gymGoal"]), (2000, 1, 4))
+
+
 class ServerRules(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -89,6 +121,15 @@ class ServerRules(unittest.TestCase):
         for path in ("/", "/api/data"):
             self.assertEqual(self.ask("GET", path, key="wrong")[0], 403)
         self.assertEqual(self.save(0, key="wrong"), 403)
+
+    def test_the_widget_needs_the_key_too(self):
+        server.store(server.HEALTH_FILE, HEALTH)
+        for key, expected in (("wrong", 403), ("right-key", 200)):
+            connection = http.client.HTTPConnection(self.host, timeout=10)
+            self.addCleanup(connection.close)
+            connection.request("GET", "/api/widget", headers={"Authorization": "Bearer " + key})
+            self.assertEqual(connection.getresponse().status, expected)
+        self.assertEqual(self.ask("GET", "/widget.js", key="wrong")[0], 403)
 
     def test_private_files_are_never_served(self):
         for path in ("/token.json", "/client_secret.json", "/data/state.json", "/../token.json", "/.env"):
