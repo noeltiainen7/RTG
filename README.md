@@ -54,6 +54,8 @@ The server uses only Python's standard library. The screenshot reading needs the
 **In both**
 - A workout screenshot is sent to Anthropic to be read. Health data isn't
 
+The full [privacy policy](PRIVACY.md) is short.
+
 ## How the numbers work
 The formulas are my own simple ones, not medical measurements.
 
