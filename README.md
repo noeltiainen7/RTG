@@ -4,7 +4,7 @@
 
 A simple health dashboard for iPhone, made for the Fitbit Air. It shows only the things I want to check.
 
-**Status:** works with my real data on my computer. The version that runs entirely on the phone is built, and its technical test passed on my iPhone. The picture above uses made-up numbers.
+**Status:** I use it on my iPhone with my real data. The picture above uses made-up numbers.
 
 ## Why
 The Google Health app has a lot in it, and I mostly want to see how I slept, how much I moved and how my training is going. I also want to see how my days affect my sleep, and how my lifts are improving.
@@ -13,7 +13,7 @@ The Google Health app has a lot in it, and I mostly want to see how I slept, how
 - **Today:** a power level that starts from last night's sleep and recovery and drops during the day. The sun in the picture sinks with it, and one tap shows the maths
 - **Sleep:** a sleep score, where its points come from, and how it compares to my usual
 - **Tags:** mark things like late coffee or gym, and compare sleep after days with and without them
-- **Gym:** add a workout from a screenshot, check it, and follow the best set of each lift, with the plates to put on the bar
+- **Gym:** add a workout from up to six screenshots, check it, and follow the best set of each lift, with the plates to put on the bar. Older workouts can be added with their own date
 - **Next workout:** suggests what to train next. The split, exercises and weights come from my own earlier workouts, and it holds back when a muscle group is close to 20 sets in a week
 - **Goals:** weight trend, gym days per week and steps
 - **Widget:** power level, sleep score, steps and gym days on the iPhone home screen or lock screen
@@ -46,10 +46,9 @@ The server uses only Python's standard library. The screenshot reading needs the
 
 **On the computer**
 - Nothing opens without the random key in the link that the server prints
-- By default only the computer itself can connect
+- Only the computer itself can connect
 - Changes are accepted only from the app's own page, and only the app's own script may run on it
 - The login, the keys and all health data stay in files that Git ignores
-- With `--phone` the connection isn't encrypted, so it's for home Wi-Fi only
 
 **In both**
 - Workout screenshots are sent to Anthropic to be read. Health data isn't
@@ -77,12 +76,16 @@ The next workout is the one I usually do after the last one, or the one I've wai
 2. Create a Web application client with the redirect address `http://localhost:8765/callback`
 3. Save its JSON file here as `client_secret.json`
 4. Run `python google_health.py` once to log in
-5. Run `python server.py`, or `python server.py --phone` to open it on a phone too
+5. Run `python server.py`
+
+While the Google project is in testing, the login ends after 7 days. Publishing the app under Audience removes that limit. For personal use Google doesn't need to verify it, but the login page shows a warning.
 
 **On the iPhone** (after steps 1-3):
 1. Put `phone/rtg.js` in Scriptable as a script called `RTG`
 2. Run `python phone_setup.py`, log in and scan the code with the iPhone's camera
 3. Add a Scriptable widget to the home screen and pick RTG. A tap opens the app
+
+To get a newer version later, tap **Update RTG** at the bottom of Goals.
 
 **Screenshot reading:** on the phone, paste a Claude API key at the bottom of Goals. On the computer, run `pip install -r requirements.txt`, then copy `.env.example` to `.env` and put a Claude API key in it. Signing in with `ant auth login` works too ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
 

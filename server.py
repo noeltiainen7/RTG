@@ -1,10 +1,7 @@
-"""Run RTG with my real data.
+"""Run RTG with my real data in the browser: python server.py
 
-python server.py           only this computer can open it
-python server.py --phone   my phone can open it too, on the same Wi-Fi
-
-Health data is private, so every page needs the key in data/key.txt. The link printed
-at the start already has it.
+Only this computer can open it. Health data is private, so every page also needs
+the key in data/key.txt. The link printed at the start already has it.
 """
 import argparse
 import http.cookies
@@ -12,7 +9,6 @@ import json
 import os
 import pathlib
 import secrets
-import socket
 import threading
 import time
 import urllib.parse
@@ -141,7 +137,7 @@ class App(BaseHTTPRequestHandler):
                 self.send_page()
             else:
                 self.reply(403, "Open RTG with the full link that server.py prints.", "text/plain")
-        elif url.path == "/icon.png":  # the phone asks for the icon without the key
+        elif url.path == "/icon.png":  # nothing private in it
             self.reply(200, (HERE / "icon.png").read_bytes(), "image/png")
         elif not self.allowed():
             self.reply(403, {"error": "Open RTG with the full link that server.py prints."})
@@ -215,28 +211,18 @@ def get_key():
     return KEY_FILE.read_text(encoding="utf-8").strip()
 
 
-def wifi_address():
-    """Find this computer's address on the Wi-Fi. Nothing is actually sent."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect(("192.0.2.1", 9))
-        return probe.getsockname()[0]
-
-
 def main():
     options = argparse.ArgumentParser(description="Run RTG with real data")
-    options.add_argument("--phone", action="store_true", help="let my phone open it on the same Wi-Fi")
     options.add_argument("--no-browser", action="store_true", help="don't open the browser")
     options = options.parse_args()
     DATA.mkdir(exist_ok=True)
     App.key = get_key()
     try:
-        server = Server(("0.0.0.0" if options.phone else "127.0.0.1", PORT), App)
+        server = Server(("127.0.0.1", PORT), App)
     except OSError:
         raise SystemExit(f"Port {PORT} is busy. Is RTG already running in another window?")
     here = f"http://localhost:{PORT}/?key={App.key}"
     print("RTG is running. Press Ctrl+C to stop it.\n\nOn this computer:\n" + here)
-    if options.phone:
-        print(f"\nOn your phone (same Wi-Fi):\nhttp://{wifi_address()}:{PORT}/?key={App.key}")
     if not options.no_browser:
         webbrowser.open(here)
     try:
