@@ -21,7 +21,7 @@
 :root[data-look=arcade]{--bar:light-dark(#5a16c8,#c79bff);--sunny:#ffe14d;--day:#ffb3e1;--dusk:#ff8a5c;--night:#2a0a5e;--far:#8a2be2;--near:#2f6bff;--tree:#3d0fa0;--road:#190640;--sleepc:#5a16c8;--gymc:#ffd21f;--stepc:#4de1ff;--goalc:#0058d1}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 section>div,.in{max-width:640px;margin:0 auto;padding:0 20px}
 section{padding:26px 0}
 h1,h2,h3,p{margin:0}
@@ -98,6 +98,9 @@ nav a svg{width:26px;height:26px;fill:currentColor}
 nav a[aria-current]{color:var(--ink)}
 nav a:focus-visible{outline:3px solid var(--bar);outline-offset:-4px}
 #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:10px;font-weight:600;z-index:9;width:max-content;max-width:92vw}
+/* on the phone, Scriptable's two round buttons sit in the top corners */
+[data-phone] .hero{padding-top:env(safe-area-inset-top)}[data-phone] .hero>div:first-of-type>:first-child{display:flex;align-items:center;min-height:46px;padding:0 50px}
+[data-phone] main>section:first-child:not(.hero){padding-top:calc(env(safe-area-inset-top) + 58px)}[data-phone] .moon{top:calc(env(safe-area-inset-top) + 8px)}
 /* leg day */
 .leg{transform-box:fill-box;transform-origin:50% 0}
 .walk .l{animation:step 1s ease-in-out infinite alternate}.walk .r{animation:step 1s ease-in-out infinite alternate-reverse}
@@ -126,7 +129,7 @@ nav a:focus-visible{outline:3px solid var(--bar);outline-offset:-4px}
 </div></nav>
 <script>
 {
-const $=(q,e=document)=>e.querySelector(q), LIVE='live' in document.documentElement.dataset, KEY='rtg-demo-3', DAY=864e5;
+const $=(q,e=document)=>e.querySelector(q), LIVE='live' in document.documentElement.dataset, PHONE='phone' in document.documentElement.dataset, KEY='rtg-demo-3', DAY=864e5;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const num=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:1});
@@ -162,7 +165,8 @@ const demoSessions=()=>{const o=[];let k=0;for(let d=56;d>=0;d-=(k%3===0?3:2)){c
 
 /* ---- what I add myself: tags, workouts, weights and goals ---- */
 const fresh=()=>({days:{},own:[],weights:[],target:null,perWeek:4,stepGoal:9000,lift:'',name:'Noel',look:'sunrise',sessions:LIVE?[]:demoSessions(),...(LIVE?{}:{target:82,lift:'Bench press'})});
-let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,pic=null,why=false,undo=null,timer,saver,loaded=0,dirty=false;
+let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,pic=null,why=false,undo=null,timer,saver,loaded=0,dirty=false,hasKey=false,screen=location.hash.slice(1);
+const OFF=PHONE?'Close RTG and open it again.':'Is the server still running?';
 
 /* Saved data is checked before it is used, so a damaged file can't break the app */
 const arr=a=>Array.isArray(a)?a:[],n1=(v,d,a,b)=>Number.isFinite(+v)&&v!==null?clamp(+v,a,b):d;
@@ -269,7 +273,45 @@ ${E.map(e=>{const w=Math.abs(e.v)/m*20,pos=e.v>=0;return`<div class="eff"><b>${e
 const lifts=()=>{const c={};S.sessions.forEach(s=>s.ex.forEach(e=>c[e.n]=(c[e.n]||0)+1));return Object.keys(c).sort((a,b)=>c[b]-c[a])};
 const top1=e=>e.sets.reduce((a,b)=>b[0]>a[0]||(b[0]===a[0]&&b[1]>a[1])?b:a);
 const hist=n=>[...S.sessions].sort((a,b)=>a.t-b.t).flatMap(s=>s.ex.filter(e=>e.n===n&&e.sets.length).map(e=>({t:s.t,kg:top1(e)[0],r:top1(e)[1]})));
-const review=()=>`<section><div><h2>Check your workout</h2><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${pic?`<img class="pic" src="${pic}" alt="Your screenshot">`:''}<p>${LIVE?(pic?'Check that this matches your screenshot. You can fix anything before saving.':'Fill in your sets and save.'):'This demo can’t read pictures, so it filled in an example. The real app fills this in from your screenshot, and you fix anything it got wrong.'}</p></div>
+
+/* ---- next workout: the split, exercises and weights all come from my own earlier workouts ---- */
+const MUSCLES=[['Core',/crunch|plank|sit.?up|\babs?\b|(leg|knee) raise|vatsa/i],['Legs',/squat|\bleg\b|lunge|\bcal(f|ves)\b|hip thrust|romanian|\brdl\b|step.?up|glute|hamstring|quad|kyykky|jalka|pohje/i],['Triceps',/tricep|push.?down|skull|french press|ojentaja/i],['Shoulders',/shoulder|overhead press|military|lateral raise|delt|face pull|upright row|arnold|shrug|pystypunnerrus|olkap/i],['Biceps',/curl|bicep|hauis/i],['Back',/row\b|rows\b|pull.?(up|down|over)|chin.?up|\blats?\b|deadlift|back ext|leuanveto|soutu|maastaveto|ylätalja/i],['Chest',/bench|chest|push.?up|\bdips?\b|\bpec|\bfl(y|yes|ies)\b|penkki|rinta/i]];
+const muscle=n=>MUSCLES.find(m=>m[1].test(n))?.[0], MANY=20; /* about 20 sets a week is where more stops helping much: the only rule from outside my own data */
+const low=e=>e.n.trim().toLowerCase();
+const NONAME=/workout|morning|afternoon|evening|night|treeni/i;
+/* A workout without a real name is called by the muscles it trains most */
+const label=s=>{if(!NONAME.test(s.name))return s.name;const c={};s.ex.forEach(e=>{const m=muscle(e.n);if(m)c[m]=(c[m]||0)+e.sets.length});
+  const a=Object.keys(c).sort((x,y)=>c[y]-c[x]);if(a.length>3)return'Full body';const t=a.slice(0,2).join(' and ').toLowerCase();return t?t[0].toUpperCase()+t.slice(1):s.name};
+/* Workouts with the same name, or with at least half of their exercises in common, are the same kind */
+const kinds=()=>{const g=[],order=[];
+  S.sessions.map(s=>({...s,ex:s.ex.filter(e=>e.sets.length)})).filter(s=>s.ex.length&&since(s.t)>=0).sort((a,b)=>a.t-b.t).forEach(s=>{
+    const names=new Set(s.ex.map(low)),word=s.name.trim().toLowerCase(),own=!NONAME.test(word);
+    const like=k=>{const o=k.at(-1).ex.map(low);return(own&&k.at(-1).name.trim().toLowerCase()===word?1:0)+o.filter(n=>names.has(n)).length/Math.min(o.length,names.size)};
+    let i=g.reduce((b,k,j)=>like(k)>=.5&&(b<0||like(k)>like(g[b]))?j:b,-1);if(i<0)i=g.push([])-1;g[i].push(s);order.push(i)});
+  return{g,order}};
+/* If I did at least my usual reps, add the smallest step I've used before. If not, try one more rep. */
+const nextSets=e=>{const h=S.sessions.filter(s=>since(s.t)>=0).sort((a,b)=>a.t-b.t).flatMap(s=>s.ex.filter(x=>low(x)===low(e)&&x.sets.length).map(x=>({t:s.t,b:top1(x)}))),z=h.at(-1),[kg,reps]=z.b,sets=e.sets.map(q=>[...q]);
+  if(since(z.t)>21)return{sets,say:'Same as last time, it’s been a while'};
+  const steps=h.slice(1).map((x,i)=>x.b[0]-h[i].b[0]).filter(d=>d>0),step=clamp(steps.length?Math.min(...steps):kg<20?1:2.5,.5,5);
+  if(kg>0&&h.length>1&&kg>=h.at(-2).b[0]&&reps>=mean(h.slice(-6).map(x=>x.b[1])))return{sets:sets.map(q=>q[0]>=kg*.9?[q[0]+step,q[1]]:q),say:'Up '+num(step)+' kg'};
+  const i=sets.findIndex(q=>q[0]===top1(e)[0]);sets[i][1]++;return{sets,say:kg?'Same weight, one more rep':'One more rep'}};
+const weekSets=()=>{const w={};S.sessions.filter(s=>since(s.t)>=0&&since(s.t)<7).forEach(s=>s.ex.forEach(e=>{const m=muscle(e.n);if(m)w[m]=(w[m]||0)+e.sets.length}));return w};
+const nextWorkout=()=>{const{g,order}=kinds();if(order.length<2)return null;
+  const last=order.at(-1),week=weekSets(),after={};order.forEach((k,i)=>{if(k===last&&i<order.length-1)after[order[i+1]]=(after[order[i+1]]||0)+1});
+  const habit=i=>after[i]>1?after[i]:0,age=i=>since(g[i].at(-1).t);
+  let pick=g.map((_,i)=>i).filter(i=>i!==last&&age(i)<=age(last)+42);if(!pick.length)pick=[last];
+  pick.sort((a,b)=>habit(b)-habit(a)||age(b)-age(a));
+  const plans=pick.map(i=>{const s=g[i].at(-1),left={...week},full=new Set();let all=0,kept=0;
+    const ex=s.ex.map(e=>{const m=muscle(e.n),n=nextSets(e);all+=n.sets.length;if(m){const room=Math.max(0,MANY-(left[m]||0));if(n.sets.length>room){n.sets=n.sets.slice(0,room);full.add(m)}left[m]=(left[m]||0)+n.sets.length}kept+=n.sets.length;return{n:e.n,...n}}).filter(e=>e.sets.length);
+    return{name:label(s),ex,full:[...full],share:kept/all,why:i===last?'':habit(i)?`You usually do this after ${label(g[last].at(-1))}.`:`You last did this ${plural(age(i),'day','days')} ago.`}});
+  return{week,plan:plans.find(p=>p.share>=.5)}};
+const kilos=sets=>{const o=[];sets.forEach(([k,r])=>o.at(-1)?.[0]===k?o.at(-1)[1].push(r):o.push([k,[r]]));return o.map(([k,r])=>(k?num(k)+' kg × ':'')+r.join(', ')+(k?'':' reps')).join('<br>')};
+const suggestion=()=>{const n=nextWorkout();if(!n)return S.sessions.length?'<section><div><h2>Next workout</h2><p class="soft">Add one more workout and I’ll suggest the next one from what you’ve done before.</p></div></section>':'';
+  const p=n.plan,w=Object.entries(n.week).sort((a,b)=>b[1]-a[1]),names=a=>a.join(' and ').toLowerCase();return`<section><div><h2>Next workout</h2>
+${p?`<p class="say">${esc(p.name)}</p><p class="soft">${esc(p.why)}</p><dl style="margin:8px 0 6px">${p.ex.map(e=>`<div><dt>${esc(e.n)}<br><span class="soft sm">${e.say}</span></dt><dd>${kilos(e.sets)}</dd></div>`).join('')}</dl>
+${p.full.length?`<p style="margin-bottom:14px;font-weight:600">Shorter than usual, because your ${names(p.full)} would go over ${MANY} sets this week.</p>`:''}<button class="go" data-do="plan">Log this workout</button>`:`<p class="say">Take a rest day.</p><p class="soft">The muscles you’d train next already have about ${MANY} sets this week.</p>`}
+${w.length?`<details style="margin-top:18px"><summary>Sets in the last 7 days</summary><dl>${w.map(([m,c])=>`<div><dt>${m}</dt><dd>${c}</dd></div>`).join('')}</dl><p class="soft sm">More than about ${MANY} a week for one muscle group doesn’t help much.</p></details>`:''}</div></section>`};
+const review=()=>`<section><div><h2>Check your workout</h2><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${pic?`<img class="pic" src="${pic}" alt="Your screenshot">`:''}<p>${draft.plan?'Change anything that went differently, then save.':LIVE?(pic?'Check that this matches your screenshot. You can fix anything before saving.':'Fill in your sets and save.'):'This demo can’t read pictures, so it filled in an example. The real app fills this in from your screenshot, and you fix anything it got wrong.'}</p></div>
 <div class="two" style="margin-top:16px"><label>Workout<input id="dname" data-f="name" maxlength="60" value="${esc(draft.name)}"></label><label>Date<input id="dday" data-f="day" type="date" max="${iso(Date.now())}" value="${esc(draft.day)}"></label></div>
 ${draft.ex.map((e,i)=>`<div class="ex"><input id="n${i}" data-n="${i}" value="${esc(e.n)}" placeholder="Exercise" aria-label="Exercise name">${e.sets.map((s,j)=>`<div class="set"><span class="soft">Set ${j+1}</span><input id="k${i}-${j}" data-s="${i},${j},0" inputmode="decimal" value="${esc(s[0])}" aria-label="Kilos, set ${j+1}"><input id="r${i}-${j}" data-s="${i},${j},1" inputmode="numeric" value="${esc(s[1])}" aria-label="Reps, set ${j+1}"><button data-rm="${i},${j}" aria-label="Remove set ${j+1}">×</button></div>`).join('')}<button data-add="${i}">Add a set</button></div>`).join('')}
 <button data-do="addex" style="margin-top:20px">Add an exercise</button>
@@ -285,19 +327,16 @@ ${plates(S.lift,z.kg)?`<svg id="bar" height="92" style="margin:18px 0 6px" aria-
 <svg id="lift" height="170" style="margin:18px 0 4px" role="img" aria-label="Best set over time"></svg><p class="note" id="liftn"></p>
 <div class="chips lifts">${L.map(n=>`<button data-lift="${esc(n)}" aria-pressed="${n===S.lift}">${esc(n)}</button>`).join('')}</div>`:'<p class="say" style="margin-top:10px">Add a workout screenshot and your lifts start showing up here.</p>'}
 <label class="shot">Add a workout screenshot<input id="shot" type="file" accept="image/*" aria-label="Add a workout screenshot"></label>
-<button data-do="${LIVE?'type':'example'}" style="margin-top:10px;width:100%;background:#ffffff73">${LIVE?'Type it in yourself':'Try it without a picture'}</button></div></section>
-<section><div><h2>Workouts</h2>${G.length?G.map(({t,s,w})=>s?`<details><summary>${esc(s.name)}<span>${wd(t)}</span></summary>${s.ex.map(e=>`<p><b>${esc(e.n)}</b><br>${e.sets.map(x=>num(x[0])+' kg × '+num(x[1])).join(', ')}</p>`).join('')}<button data-del="${esc(s.id)}" style="margin:4px 0 14px">Delete workout</button></details>`:`<div class="plain">Gym session${w.minutes<=180?`, ${w.minutes} min`:''}<span>${wd(t)}</span></div>`).join(''):'<p class="soft">No workouts yet.</p>'}
+<button data-do="${LIVE?'type':'example'}" style="margin-top:10px;width:100%;background:#ffffff73">${LIVE?'Type it in yourself':'Try it without a picture'}</button></div></section>${suggestion()}
+<section${S.sessions.length?' style="padding-top:6px"':''}><div><h2>Workouts</h2>${G.length?G.map(({t,s,w})=>s?`<details><summary>${esc(s.name)}<span>${wd(t)}</span></summary>${s.ex.map(e=>`<p><b>${esc(e.n)}</b><br>${e.sets.map(x=>num(x[0])+' kg × '+num(x[1])).join(', ')}</p>`).join('')}<button data-del="${esc(s.id)}" style="margin:4px 0 14px">Delete workout</button></details>`:`<div class="plain">Gym session${w.minutes<=180?`, ${w.minutes} min`:''}<span>${wd(t)}</span></div>`).join(''):'<p class="soft">No workouts yet.</p>'}
 ${LIVE&&G.some(g=>g.w)?'<p class="soft sm" style="margin-top:12px">Sessions without sets were found automatically. Add a screenshot with the same date to fill in the details.</p>':''}</div></section>`};
 
 const avg7=()=>{const w=weights();return w.map(x=>({t:x.t,kg:x.kg,a:mean(w.filter(y=>y.t<=x.t&&x.t-y.t<6.5*DAY).map(y=>y.kg))}))};
 const goal=()=>S.target??(weights().length?Math.round(weights().at(-1).kg*2)/2:75);
-let widgetCode='';
-const onPhone=!['localhost','127.0.0.1'].includes(location.hostname);
-const widgetHelp=()=>`<section style="padding-top:0"><div><h2>iPhone widget</h2>${onPhone?`<ol class="how"><li>Get the free app <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Scriptable</a>.</li><li>Copy the code here.<br><button class="go" data-do="copy" style="margin:8px 0 4px">Copy widget code</button></li><li>In Scriptable, tap + and paste. Name it RTG, then press play once.</li><li>Hold your home screen, add a Scriptable widget, then hold the widget, choose Edit and pick RTG.</li></ol><p class="soft sm">The code has your private key in it, so don’t send it to anyone.</p>`:'<p>Open RTG on your phone and come back here to add the widget.</p>'}</div></section>`;
-/* Copying only works right after a tap, so the code is fetched before it's needed */
-const getWidget=async()=>{try{const r=await fetch('widget.js');if(r.ok)widgetCode=(await r.text()).replace('ADDRESS_GOES_HERE',location.origin)}catch{}};
-const copyWidget=()=>{if(!widgetCode){getWidget();return toast('Still loading the code. Try again in a second.')}
-  const t=document.createElement('textarea');t.value=widgetCode;t.readOnly=true;t.style.cssText='position:fixed;top:0;opacity:0';document.body.append(t);t.select();t.setSelectionRange(0,widgetCode.length);const ok=document.execCommand('copy');t.remove();toast(ok?'Copied. Now paste it in Scriptable.':'Copying didn’t work in this browser')};
+/* Only in the phone version: the key for reading screenshots, the widget and updates */
+const phoneHelp=()=>`<section style="padding-top:0"><div><h2>Reading screenshots</h2>${hasKey?'<p>Your Claude key is saved on this phone.</p><button data-do="nokey" style="margin-top:12px">Remove the key</button>':'<p>Paste a Claude key so RTG can read your workout screenshots. Each picture costs a little on that account.</p><form id="keyf" class="row" style="margin-top:12px;flex-wrap:nowrap"><input id="key" type="password" autocomplete="off" aria-label="Claude key" placeholder="sk-ant-..."><button>Save</button></form>'}</div></section>
+<section style="padding-top:0"><div><h2>Widget</h2><p>Hold your home screen and add a Scriptable widget. Then hold the widget, choose Edit and pick RTG.</p></div></section>
+<section style="padding-top:0"><div><h2>This phone</h2><p>Your notes are saved only on this phone. If you delete Scriptable, they’re gone.</p><button data-do="update" style="margin-top:12px">Update RTG</button></div></section>`;
 const goals=()=>{const w=avg7(),z=w.at(-1),T=goal(),from=w.filter(x=>since(x.t)>=28).at(-1)||w[0],span=z?(z.t-from.t)/DAY:0,wk=span>=7?(z.a-from.a)/span*7:0,left=z?T-z.a:0;
 const weeks=wk&&left/wk>0?Math.ceil(left/wk):0,mon=(new Date(ago(0)).getDay()+6)%7,done=[...D.gym].filter(d=>since(noon(d))<=mon&&since(noon(d))>=0).length;
 return`<section class="hero green"><div><h1>Weight, weekly average</h1><p class="big">${z?num(z.a):'–'}<small>kg</small></p>
@@ -307,7 +346,7 @@ ${w.length>1?'<svg id="wt" height="190" style="margin:20px 0 4px" role="img" ari
 <section><div><h2>Gym this week</h2><p>${done} of ${S.perWeek} days${done>=S.perWeek?'. Goal reached.':''}</p><div class="blocks" aria-hidden="true">${Array.from({length:Math.max(S.perWeek,done)},(_,i)=>`<i class="${i<done?'on':''}"></i>`).join('')}</div></div></section>
 <section style="padding-top:0"><div><h2>Your targets</h2><dl>${[['target','Weight',num(T)+' kg'],['perWeek','Gym days a week',S.perWeek],['stepGoal','Steps a day',num(S.stepGoal)]].map(([k,n,v])=>`<div style="align-items:center"><dt>${n}</dt><dd class="step"><button data-step="${k},-1" aria-label="Lower ${n}">−</button><b>${v}</b><button data-step="${k},1" aria-label="Raise ${n}">+</button></dd></div>`).join('')}</dl></div></section>
 <section style="padding-top:0"><div><h2>Make it yours</h2><label class="sm soft" for="name">Your name</label><input id="name" maxlength="20" autocomplete="given-name" value="${esc(S.name)}" style="margin:4px 0 18px">
-<div class="looks">${Object.entries(LOOKS).map(([k,l])=>`<button data-look="${k}" aria-pressed="${S.look===k}"><svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0H96V64H0Z" fill="${l[1]}"/><circle cx="66" cy="24" r="12" fill="${l[2]}"/><path d="M0 48L22 22L42 46L60 30L96 52V64H0Z" fill="${l[3]}"/><path d="M0 48Q48 42 96 48V64H0Z" fill="${l[4]}"/></svg>${l[0]}</button>`).join('')}</div></div></section>${LIVE?widgetHelp():''}`};
+<div class="looks">${Object.entries(LOOKS).map(([k,l])=>`<button data-look="${k}" aria-pressed="${S.look===k}"><svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0H96V64H0Z" fill="${l[1]}"/><circle cx="66" cy="24" r="12" fill="${l[2]}"/><path d="M0 48L22 22L42 46L60 30L96 52V64H0Z" fill="${l[3]}"/><path d="M0 48Q48 42 96 48V64H0Z" fill="${l[4]}"/></svg>${l[0]}</button>`).join('')}</div></div></section>${PHONE?phoneHelp():''}`};
 
 /* ---- charts ---- */
 const readout=(svg,note,xs,say,def)=>{const n=$(note),set=i=>{n.textContent=say(i);svg.querySelectorAll('[data-i]').forEach(e=>e.style.opacity=+e.dataset.i===i?1:(e.dataset.off||0))};
@@ -349,26 +388,37 @@ ${tree(W*.07,hz+48,1.1)}${tree(W*.17,hz+26,.7)}${tree(W*.3,hz+18,.5)}${tree(W*.8
 };
 
 /* ---- saving and loading ---- */
-const post=(url,body,opt={})=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),...opt});
+/* On the phone there is no server. The page knocks by trying to open an address that doesn't
+   exist, and the script around it (phone/rtg.js) then collects the questions and answers them. */
+const line=[],waiting={};let asked=0;
+const knock=()=>{if(line.length)location.href='https://rtg.invalid/knock'};
+const ask=(url,body)=>new Promise(done=>{const id=++asked;waiting[id]=done;line.push({id,url,body});knock();setTimeout(()=>window.rtgAnswer(id,{status:504,body:{error:'RTG stopped answering. '+OFF}}),12e4)});
+if(PHONE){window.rtgTake=()=>JSON.stringify(line.splice(0));window.rtgAnswer=(id,a)=>{waiting[id]?.(a);delete waiting[id]};setInterval(knock,1500)}
+const call=async(url,body,opt={})=>{if(PHONE){const a=await ask(url,body);return{ok:a.status<300,status:a.status,json:async()=>a.body}}
+  return fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),...opt}:opt)};
 let sending=false;
 const send=async()=>{if(sending||!dirty)return;sending=true;dirty=false;
-  try{const r=await post('api/state',{rev,state:S});const a=await r.json();
+  try{const r=await call('api/state',{rev,state:S});const a=await r.json();
     if(r.status===409){rev=a.rev;S=clean(a.state);render();toast('Your other device saved something newer, so I loaded that. Please do your last change again.')}
     else if(r.ok)rev=a.rev;else throw 0}
-  catch{dirty=true;toast('Not saved. Is the server still running?')}
+  catch{dirty=true;toast('Not saved. '+OFF)}
   sending=false;if(dirty){clearTimeout(saver);saver=setTimeout(send,5000)}};
-const save=()=>{if(LIVE){dirty=true;clearTimeout(saver);saver=setTimeout(send,400)}else try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const save=()=>{if(LIVE){dirty=true;clearTimeout(saver);saver=setTimeout(send,PHONE?0:400)}else try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const VIEWS={today,sleep,gym,goals},app=$('#app');let cur='';
-const render=()=>{if(!H)return;D=work();const h=location.hash.slice(1),k=VIEWS[h]?h:'today';document.documentElement.dataset.look=S.look;app.innerHTML=VIEWS[k]();const top=$('.hero',app);$('meta[name=theme-color]').content=getComputedStyle(top||document.body).backgroundColor;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));draw();if(LIVE&&k==='goals'&&onPhone&&!widgetCode)getWidget();if(k!==cur){cur=k;scrollTo(0,0)}};
+const render=()=>{if(!H)return;D=work();const k=VIEWS[screen]?screen:'today';document.documentElement.dataset.look=S.look;app.innerHTML=VIEWS[k]();const top=$('.hero',app);$('meta[name=theme-color]').content=getComputedStyle(top||document.body).backgroundColor;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));draw();if(k!==cur){cur=k;scrollTo(0,0)}};
 const change=()=>{save();render()};
 const message=(h,p)=>app.innerHTML=`<section class="hero sky" style="min-height:60vh"><div><b class="logo">RTG</b><h1 style="margin-top:16px">${h}</h1><p class="say" style="margin-top:10px">${esc(p)}</p>${h==='Loading'?'':'<button data-do="again" style="margin-top:18px">Try again</button>'}</div></section>`;
+const go=k=>{if(PHONE){screen=k;render()}else location.hash=k};
 const start=async()=>{
   if(!LIVE){try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}S=clean({...S,...(window.claude?.hot?.data?.S||{})});window.claude?.hot?.snapshot?.(()=>({S}));H=demoHealth();return render()}
+  const first=!H&&$('#first');if(first){const a=JSON.parse(first.textContent);rev=a.rev;S=clean(a.state);hasKey=a.hasKey;H=a.health;if(H)render()}
   if(!H)message('Loading','Getting your numbers from Google.');
-  try{const r=await fetch('api/data'),a=await r.json();if(!r.ok)throw Error(a.error);
+  try{const r=await call('api/data'),a=await r.json();if(!r.ok)throw Error(a.error);
     if(!a.health){if(!H)message('No Fitbit data yet',a.problem||'Google sent nothing back.');return}
-    H=a.health;problem=a.problem||'';if(!dirty&&!sending){rev=a.rev;S=clean(a.state)}loaded=Date.now();render()}
-  catch(e){if(!H)message('Couldn’t load',e.message||'Is the server still running?');else toast('Couldn’t refresh. Is the server still running?')}};
+    H=a.health;problem=a.problem||'';hasKey=!!a.hasKey;if(!dirty&&!sending){rev=a.rev;S=clean(a.state)}loaded=Date.now();if(!draft&&!busy&&!typing())render()}
+  catch(e){if(!H)message('Couldn’t load',e.message||OFF);else toast('Couldn’t refresh. '+OFF)}};
+/* New numbers must not wipe something I'm typing */
+const typing=()=>app.contains(document.activeElement)&&document.activeElement.matches('input');
 const toast=(t,u)=>{clearTimeout(timer);undo=u;const b=$('#toast');b.textContent=t;if(u){const x=document.createElement('button');x.textContent='Undo';x.onclick=()=>{undo();b.hidden=true;change()};b.append(x)}b.hidden=false;timer=setTimeout(()=>b.hidden=true,6000)};
 
 /* ---- buttons and forms ---- */
@@ -376,14 +426,16 @@ const openDraft=d=>{draft={day:iso(Date.now()),...d};busy=false;render();scrollT
 const example=()=>openDraft({name:'Push',ex:PLAN[0][1].map(([n,kg,r])=>{const z=hist(n).at(-1),k=(z?z.kg:kg)+2.5;return{n,sets:[[k,r],[k,r-1],[k,r-1]]}})});
 const n0=v=>{const x=parseFloat(String(v).replace(',','.'));return Number.isFinite(x)&&x>=0?x:NaN};
 const readPicture=async file=>{
-  try{const img=await createImageBitmap(file),k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);pic=c.toDataURL('image/jpeg',.92)}
+  try{const img=new Image();img.src=URL.createObjectURL(file);await img.decode();const k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);pic=c.toDataURL('image/jpeg',.92)}
   catch{return toast('That file isn’t a picture I can open.')}
   if(!LIVE)return example();
   busy=true;render();
-  try{const r=await post('api/workout',{image:pic.split(',')[1],type:'image/jpeg'}),a=await r.json();if(!r.ok)throw Error(a.error);openDraft(a)}
+  try{const r=await call('api/workout',{image:pic.split(',')[1],type:'image/jpeg'}),a=await r.json();if(!r.ok)throw Error(a.error);openDraft(a)}
   catch(e){busy=false;pic=null;render();toast(e.message||'Couldn’t read the picture.')}};
+const setKey=async key=>{const r=await call('api/key',{key}),a=await r.json();if(!r.ok)return toast(a.error);hasKey=a.hasKey;render();toast(hasKey?'Key saved':'Key removed')};
+const update=async b=>{b.disabled=true;b.textContent='Updating';const r=await call('api/update'),a=await r.json();b.disabled=false;b.textContent='Update RTG';toast(r.ok?'Updated. Close RTG and open it again.':a.error)};
 app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.go)location.hash=d.go;
+  if(d.go)go(d.go);
   else if(d.tag){const k=dayOf(Date.now()),t=tagsNow();if(LIVE&&d.tag==='Gym'&&D.gym.has(k))return toast('Gym is added by itself from your workout');t.has(d.tag)?t.delete(d.tag):t.add(d.tag);S.days={...S.days,[k]:[...t]};change()}
   else if(d.lift){S.lift=d.lift;render()}
   else if(d.step){const [k,s]=d.step.split(','),z={target:[.5,30,250],perWeek:[1,1,7],stepGoal:[500,1000,40000]}[k];S[k]=clamp((k==='target'?goal():S[k])+s*z[0],z[1],z[2]);change();$(`[data-step="${d.step}"]`).focus({preventScroll:true})}
@@ -392,10 +444,12 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   else if(d.del){const old=S.sessions;S.sessions=old.filter(s=>s.id!==d.del);change();toast('Workout deleted',()=>S.sessions=old)}
   else if(d.look){S.look=d.look;change();$(`button[data-look=${d.look}]`).focus({preventScroll:true})}
   else if(d.do==='walk')walker();
-  else if(d.do==='copy')copyWidget();
+  else if(d.do==='nokey')setKey('');
+  else if(d.do==='update')update(b);
   else if(d.do==='why'){why=!why;render()}
   else if(d.do==='again')start();
   else if(d.do==='example'){pic=null;example()}
+  else if(d.do==='plan'){const p=nextWorkout()?.plan;if(p){pic=null;openDraft({plan:true,name:p.name,ex:p.ex.map(e=>({n:e.n,sets:e.sets}))})}}
   else if(d.do==='type'){pic=null;openDraft({name:'Workout',ex:[{n:'',sets:[['','']]}]})}
   else if(d.do==='addex'){draft.ex.push({n:'',sets:[['','']]});render();$('#n'+(draft.ex.length-1)).focus()}
   else if(d.do==='drop'){draft=null;pic=null;render();scrollTo(0,0)}
@@ -412,10 +466,12 @@ $('#legday').addEventListener('click',e=>{if(e.target.closest('button'))$('#legd
 app.addEventListener('change',e=>{if(e.target.id==='name'){S.name=e.target.value.trim();save()}if(e.target.id==='shot'&&e.target.files[0])readPicture(e.target.files[0])});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='ownf'){const x=$('#own').value.trim();if(!x)return;if(![...TAGS,...S.own].includes(x))S.own=[...S.own,x];S.days={...S.days,[dayOf(Date.now())]:[...tagsNow().add(x)]};change()}
+  if(e.target.id==='keyf')setKey($('#key').value.trim());
   if(e.target.id==='wf'){const k=n0($('#kg').value);if(!(k>=30&&k<=250))return toast('Type a weight between 30 and 250 kg');const old=S.weights;S.weights=[...old.filter(w=>since(w.t)!==0),{t:Date.now(),kg:+k.toFixed(1)}];change();toast('Weight logged',()=>S.weights=old)}
 });
-addEventListener('hashchange',render);
-addEventListener('pagehide',()=>{if(LIVE&&dirty&&!sending)post('api/state',{rev,state:S},{keepalive:true})});
+addEventListener('hashchange',()=>{screen=location.hash.slice(1);render()});
+if(PHONE)$('nav').addEventListener('click',e=>{const a=e.target.closest('a');if(a){e.preventDefault();go(a.hash.slice(1))}});
+addEventListener('pagehide',()=>{if(LIVE&&dirty&&!sending)call('api/state',{rev,state:S},{keepalive:true})});
 document.addEventListener('visibilitychange',()=>{if(LIVE&&!document.hidden&&H&&!draft&&!busy&&Date.now()-loaded>3e5)start()});
 let lastW=0;const ro=new ResizeObserver(()=>{if(app.clientWidth!==lastW){lastW=app.clientWidth;draw()}});ro.observe(app);
 start();
