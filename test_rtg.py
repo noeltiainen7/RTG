@@ -135,6 +135,16 @@ class ServerRules(unittest.TestCase):
             answer = json.loads(self.ask("GET", "/api/data")[1])
         self.assertEqual((answer["health"], answer["problem"]), ({"nights": ["old"]}, "No internet"))
 
+    def test_only_a_few_pictures_are_read_at_a_time(self):
+        reader = mock.Mock(ReadingError=OSError)
+        reader.read_workout.return_value = {"name": "Push", "ex": []}
+        with mock.patch.dict("sys.modules", read_workout=reader):
+            send = lambda images: self.ask("POST", "/api/workout", {"images": images, "type": "image/jpeg"})[0]
+            self.assertEqual([send(images) for images in ([], "one", [1], ["x"] * 7)], [400] * 4)
+            reader.read_workout.assert_not_called()
+            self.assertEqual(send(["one", "two"]), 200)
+        reader.read_workout.assert_called_once_with(["one", "two"], "image/jpeg")
+
 
 if __name__ == "__main__":
     unittest.main()

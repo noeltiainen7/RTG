@@ -165,7 +165,7 @@ const demoSessions=()=>{const o=[];let k=0;for(let d=56;d>=0;d-=(k%3===0?3:2)){c
 
 /* ---- what I add myself: tags, workouts, weights and goals ---- */
 const fresh=()=>({days:{},own:[],weights:[],target:null,perWeek:4,stepGoal:9000,lift:'',name:'Noel',look:'sunrise',sessions:LIVE?[]:demoSessions(),...(LIVE?{}:{target:82,lift:'Bench press'})});
-let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,pic=null,why=false,undo=null,timer,saver,loaded=0,dirty=false,hasKey=false,screen=location.hash.slice(1);
+let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,pics=[],why=false,undo=null,timer,saver,loaded=0,dirty=false,hasKey=false,screen=location.hash.slice(1);
 const OFF=PHONE?'Close RTG and open it again.':'Is the server still running?';
 
 /* Saved data is checked before it is used, so a damaged file can't break the app */
@@ -311,7 +311,7 @@ const suggestion=()=>{const n=nextWorkout();if(!n)return S.sessions.length?'<sec
 ${p?`<p class="say">${esc(p.name)}</p><p class="soft">${esc(p.why)}</p><dl style="margin:8px 0 6px">${p.ex.map(e=>`<div><dt>${esc(e.n)}<br><span class="soft sm">${e.say}</span></dt><dd>${kilos(e.sets)}</dd></div>`).join('')}</dl>
 ${p.full.length?`<p style="margin-bottom:14px;font-weight:600">Shorter than usual, because your ${names(p.full)} would go over ${MANY} sets this week.</p>`:''}<button class="go" data-do="plan">Log this workout</button>`:`<p class="say">Take a rest day.</p><p class="soft">The muscles you’d train next already have about ${MANY} sets this week.</p>`}
 ${w.length?`<details style="margin-top:18px"><summary>Sets in the last 7 days</summary><dl>${w.map(([m,c])=>`<div><dt>${m}</dt><dd>${c}</dd></div>`).join('')}</dl><p class="soft sm">More than about ${MANY} a week for one muscle group doesn’t help much.</p></details>`:''}</div></section>`};
-const review=()=>`<section><div><h2>Check your workout</h2><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${pic?`<img class="pic" src="${pic}" alt="Your screenshot">`:''}<p>${draft.plan?'Change anything that went differently, then save.':LIVE?(pic?'Check that this matches your screenshot. You can fix anything before saving.':'Fill in your sets and save.'):'This demo can’t read pictures, so it filled in an example. The real app fills this in from your screenshot, and you fix anything it got wrong.'}</p></div>
+const review=()=>`<section><div><h2>Check your workout</h2><div class="row" style="flex-wrap:${pics.length>1?'wrap':'nowrap'};align-items:flex-start">${pics.map(p=>`<img class="pic" src="${p}" alt="Your screenshot">`).join('')}<p>${draft.plan?'Change anything that went differently, then save.':LIVE?(pics.length?`Check that this matches your screenshot${pics.length>1?'s':''}. You can fix anything before saving.`:'Fill in your sets and save.'):'This demo can’t read pictures, so it filled in an example. The real app fills this in from your screenshot, and you fix anything it got wrong.'}</p></div>
 <div class="two" style="margin-top:16px"><label>Workout<input id="dname" data-f="name" maxlength="60" value="${esc(draft.name)}"></label><label>Date<input id="dday" data-f="day" type="date" max="${iso(Date.now())}" value="${esc(draft.day)}"></label></div>
 ${draft.ex.map((e,i)=>`<div class="ex"><input id="n${i}" data-n="${i}" value="${esc(e.n)}" placeholder="Exercise" aria-label="Exercise name">${e.sets.map((s,j)=>`<div class="set"><span class="soft">Set ${j+1}</span><input id="k${i}-${j}" data-s="${i},${j},0" inputmode="decimal" value="${esc(s[0])}" aria-label="Kilos, set ${j+1}"><input id="r${i}-${j}" data-s="${i},${j},1" inputmode="numeric" value="${esc(s[1])}" aria-label="Reps, set ${j+1}"><button data-rm="${i},${j}" aria-label="Remove set ${j+1}">×</button></div>`).join('')}<button data-add="${i}">Add a set</button></div>`).join('')}
 <button data-do="addex" style="margin-top:20px">Add an exercise</button>
@@ -320,13 +320,14 @@ ${draft.ex.map((e,i)=>`<div class="ex"><input id="n${i}" data-n="${i}" value="${
 const gymList=()=>{const mine=[...S.sessions].map(s=>({t:s.t,s})),have=new Set(S.sessions.map(s=>iso(s.t))),seen=new Set();
   if(LIVE)[...H.workouts].filter(isGym).sort((a,b)=>b.minutes-a.minutes).forEach(w=>{const d=dayOf(w.start);if(!have.has(d)&&!seen.has(d)){seen.add(d);mine.push({t:noon(d),w})}});
   return mine.sort((a,b)=>b.t-a.t).slice(0,12)};
-const gym=()=>{if(busy)return`<section class="hero yel"><div><h1>Reading your screenshot</h1><p class="say" style="margin:14px 0 20px">This usually takes a few seconds.</p>${pic?`<img src="${pic}" alt="Your screenshot" style="max-width:100%;max-height:50vh;border-radius:14px">`:''}</div></section>`;
+const gym=()=>{if(busy)return`<section class="hero yel"><div><h1>Reading your screenshot${pics.length>1?'s':''}</h1><p class="say" style="margin:14px 0 20px">This usually takes a few seconds.</p><div class="row" style="align-items:flex-start">${pics.map(p=>`<img src="${p}" alt="Your screenshot" style="max-width:${pics.length>1?'calc(50% - 8px)':'100%'};max-height:${pics.length>1?34:50}vh;border-radius:14px">`).join('')}</div></div></section>`;
 if(draft)return review();const L=lifts();if(!L.includes(S.lift))S.lift=L[0]||'';const h=S.lift?hist(S.lift):[],z=h.at(-1),up=z?z.kg-h[0].kg:0,G=gymList();return`
 <section class="hero yel"><div><h1>${z?esc(S.lift):'Gym'}</h1>${z?`<p class="big">${num(z.kg)}<small>kg</small></p><p class="say">${z.r} reps in your best set. ${h.length<2?'Your first one here':up>0?'Up '+num(up)+' kg since '+dm(h[0].t):up<0?'Down '+num(-up)+' kg since '+dm(h[0].t):'Same weight since '+dm(h[0].t)}.</p>
 ${plates(S.lift,z.kg)?`<svg id="bar" height="92" style="margin:18px 0 6px" aria-hidden="true"></svg><p style="font-weight:600">${(o=>o.length?'Each side of the bar: '+o.map(q=>q[0]).join(' + ')+' kg':'Just the empty bar')(plates(S.lift,z.kg))}</p>`:''}
 <svg id="lift" height="170" style="margin:18px 0 4px" role="img" aria-label="Best set over time"></svg><p class="note" id="liftn"></p>
 <div class="chips lifts">${L.map(n=>`<button data-lift="${esc(n)}" aria-pressed="${n===S.lift}">${esc(n)}</button>`).join('')}</div>`:'<p class="say" style="margin-top:10px">Add a workout screenshot and your lifts start showing up here.</p>'}
-<label class="shot">Add a workout screenshot<input id="shot" type="file" accept="image/*" aria-label="Add a workout screenshot"></label>
+<label class="shot">Add workout screenshots<input id="shot" type="file" accept="image/*" multiple aria-label="Add workout screenshots"></label>
+<p class="sm" style="margin-top:8px;font-weight:600">Long workout? Pick up to ${MAX_PICS} pictures of it at once.</p>
 <button data-do="${LIVE?'type':'example'}" style="margin-top:10px;width:100%;background:#ffffff73">${LIVE?'Type it in yourself':'Try it without a picture'}</button></div></section>${suggestion()}
 <section${S.sessions.length?' style="padding-top:6px"':''}><div><h2>Workouts</h2>${G.length?G.map(({t,s,w})=>s?`<details><summary>${esc(s.name)}<span>${wd(t)}</span></summary>${s.ex.map(e=>`<p><b>${esc(e.n)}</b><br>${e.sets.map(x=>num(x[0])+' kg × '+num(x[1])).join(', ')}</p>`).join('')}<button data-del="${esc(s.id)}" style="margin:4px 0 14px">Delete workout</button></details>`:`<div class="plain">Gym session${w.minutes<=180?`, ${w.minutes} min`:''}<span>${wd(t)}</span></div>`).join(''):'<p class="soft">No workouts yet.</p>'}
 ${LIVE&&G.some(g=>g.w)?'<p class="soft sm" style="margin-top:12px">Sessions without sets were found automatically. Add a screenshot with the same date to fill in the details.</p>':''}</div></section>`};
@@ -425,13 +426,17 @@ const toast=(t,u)=>{clearTimeout(timer);undo=u;const b=$('#toast');b.textContent
 const openDraft=d=>{draft={day:iso(Date.now()),...d};busy=false;render();scrollTo(0,0)};
 const example=()=>openDraft({name:'Push',ex:PLAN[0][1].map(([n,kg,r])=>{const z=hist(n).at(-1),k=(z?z.kg:kg)+2.5;return{n,sets:[[k,r],[k,r-1],[k,r-1]]}})});
 const n0=v=>{const x=parseFloat(String(v).replace(',','.'));return Number.isFinite(x)&&x>=0?x:NaN};
-const readPicture=async file=>{
-  try{const img=new Image();img.src=URL.createObjectURL(file);await img.decode();const k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);pic=c.toDataURL('image/jpeg',.92)}
-  catch{return toast('That file isn’t a picture I can open.')}
+const MAX_PICS=6;
+const shrink=async file=>{const img=new Image(),u=URL.createObjectURL(file);try{img.src=u;await img.decode();const k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.92)}finally{URL.revokeObjectURL(u)}};
+const readPictures=async files=>{
+  if(files.length>MAX_PICS)return toast(`Pick up to ${MAX_PICS} pictures at a time.`);
+  const got=[];try{for(const f of files)got.push(await shrink(f))}
+  catch{return toast(files.length>1?'One of those files isn’t a picture I can open.':'That file isn’t a picture I can open.')}
+  pics=got;
   if(!LIVE)return example();
   busy=true;render();
-  try{const r=await call('api/workout',{image:pic.split(',')[1],type:'image/jpeg'}),a=await r.json();if(!r.ok)throw Error(a.error);openDraft(a)}
-  catch(e){busy=false;pic=null;render();toast(e.message||'Couldn’t read the picture.')}};
+  try{const r=await call('api/workout',{images:pics.map(p=>p.split(',')[1]),type:'image/jpeg'}),a=await r.json();if(!r.ok)throw Error(a.error);openDraft(a)}
+  catch(e){busy=false;pics=[];render();toast(e.message||'Couldn’t read that.')}};
 const setKey=async key=>{const r=await call('api/key',{key}),a=await r.json();if(!r.ok)return toast(a.error);hasKey=a.hasKey;render();toast(hasKey?'Key saved':'Key removed')};
 const update=async b=>{b.disabled=true;b.textContent='Updating';const r=await call('api/update'),a=await r.json();b.disabled=false;b.textContent='Update RTG';toast(r.ok?'Updated. Close RTG and open it again.':a.error)};
 app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -448,22 +453,22 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   else if(d.do==='update')update(b);
   else if(d.do==='why'){why=!why;render()}
   else if(d.do==='again')start();
-  else if(d.do==='example'){pic=null;example()}
-  else if(d.do==='plan'){const p=nextWorkout()?.plan;if(p){pic=null;openDraft({plan:true,name:p.name,ex:p.ex.map(e=>({n:e.n,sets:e.sets}))})}}
-  else if(d.do==='type'){pic=null;openDraft({name:'Workout',ex:[{n:'',sets:[['','']]}]})}
+  else if(d.do==='example'){pics=[];example()}
+  else if(d.do==='plan'){const p=nextWorkout()?.plan;if(p){pics=[];openDraft({plan:true,name:p.name,ex:p.ex.map(e=>({n:e.n,sets:e.sets}))})}}
+  else if(d.do==='type'){pics=[];openDraft({name:'Workout',ex:[{n:'',sets:[['','']]}]})}
   else if(d.do==='addex'){draft.ex.push({n:'',sets:[['','']]});render();$('#n'+(draft.ex.length-1)).focus()}
-  else if(d.do==='drop'){draft=null;pic=null;render();scrollTo(0,0)}
+  else if(d.do==='drop'){draft=null;pics=[];render();scrollTo(0,0)}
   else if(d.do==='keep'){const ex=draft.ex.map(x=>({n:x.n.trim(),sets:x.sets.map(s=>[n0(s[0]),Math.round(n0(s[1]))]).filter(s=>s[0]>=0&&s[1]>0)})).filter(x=>x.n&&x.sets.length);
     if(!ex.length)return toast('Fill in a name and at least one set first');if(!/^\d{4}-\d\d-\d\d$/.test(draft.day)||noon(draft.day)>ago(0))return toast('Pick today or an earlier date');
     const best=ex.filter(x=>{const h=hist(x.n);return h.length&&top1(x)[0]>Math.max(...h.map(q=>q.kg))}).map(x=>x.n+' '+num(top1(x)[0])+' kg');
-    const id='u'+Date.now(),made={id,t:noon(draft.day),name:draft.name.trim()||'Workout',ex};S.sessions=[...S.sessions,made];S.lift=ex[0].n;draft=null;pic=null;change();scrollTo(0,0);const say=()=>toast(best.length?'New best! '+best.slice(0,2).join(', '):'Workout saved',()=>S.sessions=S.sessions.filter(s=>s.id!==id));
+    const id='u'+Date.now(),made={id,t:noon(draft.day),name:draft.name.trim()||'Workout',ex};S.sessions=[...S.sessions,made];S.lift=ex[0].n;draft=null;pics=[];change();scrollTo(0,0);const say=()=>toast(best.length?'New best! '+best.slice(0,2).join(', '):'Workout saved',()=>S.sessions=S.sessions.filter(s=>s.id!==id));
     if(isLeg(made)&&since(made.t)<=1)legDay(made.t,say);else say()}
   else if(d.do==='reset'){const old=S;S=fresh();change();toast('Demo reset',()=>S=old)}
 });
 app.addEventListener('input',e=>{const d=e.target.dataset;if(d.n)draft.ex[d.n].n=e.target.value;else if(d.f)draft[d.f]=e.target.value;else if(d.s){const [i,j,k]=d.s.split(',');draft.ex[i].sets[j][k]=e.target.value}});
 $('#legday').addEventListener('close',()=>{after?.();after=null});
 $('#legday').addEventListener('click',e=>{if(e.target.closest('button'))$('#legday').close()});
-app.addEventListener('change',e=>{if(e.target.id==='name'){S.name=e.target.value.trim();save()}if(e.target.id==='shot'&&e.target.files[0])readPicture(e.target.files[0])});
+app.addEventListener('change',e=>{if(e.target.id==='name'){S.name=e.target.value.trim();save()}if(e.target.id==='shot'){const files=[...e.target.files];e.target.value='';if(files.length)readPictures(files)}});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='ownf'){const x=$('#own').value.trim();if(!x)return;if(![...TAGS,...S.own].includes(x))S.own=[...S.own,x];S.days={...S.days,[dayOf(Date.now())]:[...tagsNow().add(x)]};change()}
   if(e.target.id==='keyf')setKey($('#key').value.trim());

@@ -29,7 +29,8 @@ HEALTH_FILE = DATA / "health.json"  # the last answer from Google
 BACKUPS = 14                        # days of state.json to keep
 PORT = 8000
 FRESH_SECONDS = 5 * 60
-MAX_PICTURE = 12_000_000
+MAX_PICTURES = 6
+MAX_UPLOAD = 24_000_000
 MAX_STATE = 2_000_000
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
 
@@ -154,23 +155,30 @@ class App(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self.allowed():
-            return self.reply(403, {"error": "Open RTG with the full link that server.py prints."})
+            return self.refuse("Open RTG with the full link that server.py prints.")
         if not self.from_the_app():
-            return self.reply(403, {"error": "Only the app itself can do that."})
+            return self.refuse("Only the app itself can do that.")
         try:
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= (MAX_PICTURE if self.path == "/api/workout" else MAX_STATE):
+            if not 0 < size <= (MAX_UPLOAD if self.path == "/api/workout" else MAX_STATE):
                 self.close_connection = True
                 return self.reply(413, {"error": "That file is too big."})
             sent = json.loads(self.rfile.read(size))
             if self.path == "/api/state":
                 self.save_state(sent["rev"], sent["state"])
             elif self.path == "/api/workout":
-                self.read_picture(sent["image"], sent["type"])
+                self.read_pictures(sent["images"], sent["type"])
             else:
                 self.reply(404, {"error": "Not found"})
         except (ValueError, KeyError, TypeError):
             self.reply(400, {"error": "The app sent something the server didn't understand."})
+
+    def refuse(self, why):
+        """Windows can drop the answer if what was sent is never read, so read a little of it first."""
+        size = self.headers.get("Content-Length", "")
+        if size.isdecimal():
+            self.rfile.read(min(int(size), 65536))
+        self.reply(403, {"error": why})
 
     def save_state(self, rev, state):
         if not isinstance(state, dict):
@@ -183,12 +191,13 @@ class App(BaseHTTPRequestHandler):
             store(STATE_FILE, {"rev": rev + 1, "state": state})
         self.reply(200, {"rev": rev + 1})
 
-    def read_picture(self, image, kind):
-        if kind not in IMAGE_TYPES or not isinstance(image, str):
+    def read_pictures(self, images, kind):
+        if (kind not in IMAGE_TYPES or not isinstance(images, list) or not 0 < len(images) <= MAX_PICTURES
+                or not all(isinstance(image, str) for image in images)):
             raise ValueError
         import read_workout  # only needed here, so the app also runs without the anthropic package
         try:
-            self.reply(200, read_workout.read_workout(image, kind))
+            self.reply(200, read_workout.read_workout(images, kind))
         except read_workout.ReadingError as error:
             self.reply(502, {"error": str(error)})
 

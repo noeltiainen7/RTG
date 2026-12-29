@@ -131,12 +131,19 @@ test("power level", async () => {
 
 test("reads a workout and explains what went wrong", async () => {
   const keys = new Map([["rtg-claude", "sk-ant-test"]]);
-  const claude = (answer) => async () => (await open(() => answer, undefined, keys)).readWorkout({ image: "x", type: "image/jpeg" });
+  const claude = (answer) => async () => (await open(() => answer, undefined, keys)).readWorkout({ images: ["x"], type: "image/jpeg" });
   const says = (value, stop_reason = "end_turn") => [200, { stop_reason, content: [{ type: "text", text: JSON.stringify(value) }] }];
   const sets = [{ kilograms: 80, reps: 6 }, { kilograms: 80, reps: 0 }];
   assert.deepEqual(await claude(says({ title: "Push", exercises: [{ name: "Bench press", sets }] }))(), { name: "Push", ex: [{ n: "Bench press", sets: [[80, 6]] }] });
   await assert.rejects(claude(says({ title: "", exercises: [] })), /couldn’t find any sets/);
-  await assert.rejects(claude(says({}, "refusal")), /another one/);
+  await assert.rejects(claude(says({}, "refusal")), /another screenshot/);
+  let content;
+  const { readWorkout: readTwo } = await open((request) => {
+    content = JSON.parse(request.body).messages[0].content;
+    return says({ title: "Push", exercises: [{ name: "Bench press", sets }] });
+  }, undefined, keys);
+  await readTwo({ images: ["one", "two"], type: "image/jpeg" });
+  assert.deepEqual(content.map((part) => part.source?.data || part.type), ["one", "two", "text"]);
   await assert.rejects(claude([401, {}]), /isn’t working/);
   await assert.rejects(claude([429, {}]), /Too many/);
   await assert.rejects(claude([400, { error: { message: "low credit" } }]), /low credit/);

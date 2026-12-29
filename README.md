@@ -33,7 +33,7 @@ There are two ways to run it, and both show the same page.
 | `phone_setup.py`, `qr.py` | Log in on the computer and hand the login to the phone as a QR code, made without any packages |
 | `google_health.py` | Logs in with Google and reads sleep, heart rate, steps, workouts and weight from the Google Health API |
 | `server.py` | Small private server: gives the app its data and saves tags, weights and workouts |
-| `read_workout.py` | Sends a workout screenshot to the Claude API and gets back exercises, sets, reps and weights |
+| `read_workout.py` | Sends workout screenshots to the Claude API and gets back exercises, sets, reps and weights |
 | `test_rtg.py`, `phone/test_rtg.mjs` | Tests for both versions |
 
 The server uses only Python's standard library. The screenshot reading needs the packages in `requirements.txt`.
@@ -52,7 +52,7 @@ The server uses only Python's standard library. The screenshot reading needs the
 - With `--phone` the connection isn't encrypted, so it's for home Wi-Fi only
 
 **In both**
-- A workout screenshot is sent to Anthropic to be read. Health data isn't
+- Workout screenshots are sent to Anthropic to be read. Health data isn't
 
 The full [privacy policy](PRIVACY.md) is short.
 
