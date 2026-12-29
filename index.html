@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Power level app</title>
-<meta name="claude:search" content="A clickable phone app prototype for a personal health dashboard. It shows a daily power level, a sleep score with last night's stages, steps, gym lifts and weight goals, all with made-up numbers. You can tap daily tags, add a workout from a screenshot, log your weight and change goals. Bold flat red, blue, yellow and green screens, like a fitness tracker or body battery app.">
+<title>RTG Road to Glory</title>
+<meta name="claude:search" content="RTG, short for Road to Glory, is a clickable phone app prototype for a personal health dashboard. It shows a daily power level, a sleep score with last night's stages, steps, gym lifts and weight goals, all with made-up numbers. You can tap daily tags, add a workout from a screenshot, log your weight and change goals. Bold flat red, blue, yellow and green screens, like a fitness tracker or body battery app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Power">
+<meta name="apple-mobile-web-app-title" content="RTG">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap">
 <style>
 :root{color-scheme:light dark;
@@ -25,6 +25,7 @@ h2{font-size:24px;line-height:1.1;font-weight:800;font-stretch:112%;margin-botto
 h3{font-size:17px;font-weight:700}
 .big{font-size:clamp(92px,29vw,150px);line-height:.86;font-weight:900;font-stretch:118%;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:14px 0 12px -4px}
 .big small{font-size:.26em;letter-spacing:0;margin-left:.15em}
+.logo{font-size:26px;line-height:1;font-weight:900;font-stretch:125%;letter-spacing:-.02em}
 .say{font-size:19px;line-height:1.35;font-weight:600;max-width:30em}
 .soft{color:var(--soft)}.sm{font-size:14px}
 svg{display:block;width:100%;overflow:visible}
@@ -141,7 +142,7 @@ let pic=null,why=false,undo=null,timer;
 const TAGS=['Gym','Late coffee','Late gaming','Stressful day','Late meal','Nap'];
 const mood=P.now>=70?'Plenty left. Good day for something hard.':P.now>=45?'Still a decent amount left. You already trained, so take the evening easy.':'Running low. An early night would help.';
 const today=()=>`
-<section class="hero red"><div><div class="row sp"><h1>Power level</h1><span class="sm">${wd(ago(0))}, 16:40</span></div>
+<section class="hero red"><div><div class="row sp"><b class="logo">RTG</b><span class="sm">${wd(ago(0))}, 16:40</span></div><h1 style="margin-top:16px">Power level</h1>
 <p class="big">${P.now}</p><p class="say">${mood}</p>
 <button data-do="why" aria-expanded="${why}" style="margin:16px 0 8px;background:var(--bg)">${why?'Hide the maths':'Why '+P.now+'?'}</button>
 ${why?`<dl style="--line:light-dark(#eab1a8,#6b2a25)">${[['Sleep score of '+last.score,'+'+P.sleep],['Resting heart rate '+R.rhr+', a bit lower than usual','+'+P.rhr],['HRV '+R.hrv+' ms, a bit higher than usual','+'+P.hrv],['Being up and about','−'+P.up],['Gym session','−'+P.gym],['Left now',P.now]].map(r=>`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl>`:''}

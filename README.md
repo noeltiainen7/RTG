@@ -1,4 +1,4 @@
-# Power Level
+# RTG (Road to Glory)
 
 ![Four screens of the app: Today, Sleep, Gym and Goals, all with made-up numbers](screenshot.png)
 
