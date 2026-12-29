@@ -1,0 +1,17 @@
+# Keys and Google login tokens
+.env
+.env.*
+!.env.example
+client_secret*.json
+token*.json
+*.pem
+
+# Real health data and workout screenshots
+data/
+uploads/
+*.db
+*.sqlite
+
+node_modules/
+__pycache__/
+.DS_Store
