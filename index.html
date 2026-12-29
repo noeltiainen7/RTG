@@ -62,6 +62,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible,label:focus-withi
 .lifts{flex-wrap:nowrap;overflow-x:auto;margin:10px -20px 0;padding:4px 20px}.lifts{scrollbar-width:none}.lifts button{flex:none}
 .yel .chips button{background:#ffffff73}.yel .chips button[aria-pressed=true]{background:var(--pop);color:#fff}
 input{height:48px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;width:100%;font-size:16px}
+/* iPhones otherwise make the date box wider than its place */
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0}input::-webkit-date-and-time-value{text-align:left}.two>*{min-width:0}
 .green input{background:#fff;color:#10261a;border-color:#fff;width:120px}
 dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
 dl div:last-child{border:0}dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
@@ -140,8 +142,9 @@ const iso=t=>{t=new Date(t);return t.getFullYear()+'-'+two(t.getMonth()+1)+'-'+t
 const noon=s=>+new Date(s+'T12:00');
 const ago=d=>{const t=new Date();t.setHours(12,0,0,0);t.setDate(t.getDate()-d);return +t};
 const since=t=>Math.round((ago(0)-new Date(t).setHours(12,0,0,0))/DAY);
-const dm=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-const wd=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const year=t=>since(t)>300?{year:'numeric'}:{};
+const dm=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',...year(t)});
+const wd=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',...year(t)});
 const dayOf=t=>iso(+new Date(t)-6*36e5); /* before 6 in the morning still counts as the day before */
 const STAGES=['AWAKE','REM','LIGHT','DEEP'],STAGE_NAMES=['Awake','REM','Light','Deep'];
 
@@ -165,7 +168,7 @@ const demoSessions=()=>{const o=[];let k=0;for(let d=56;d>=0;d-=(k%3===0?3:2)){c
 
 /* ---- what I add myself: tags, workouts, weights and goals ---- */
 const fresh=()=>({days:{},own:[],weights:[],target:null,perWeek:4,stepGoal:9000,lift:'',name:'Noel',look:'sunrise',sessions:LIVE?[]:demoSessions(),...(LIVE?{}:{target:82,lift:'Bench press'})});
-let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,pics=[],why=false,undo=null,timer,saver,loaded=0,dirty=false,hasKey=false,screen=location.hash.slice(1);
+let S=fresh(),H=null,D=null,rev=0,problem='',draft=null,busy=false,allGym=false,pics=[],why=false,undo=null,timer,saver,loaded=0,dirty=false,hasKey=false,screen=location.hash.slice(1);
 const OFF=PHONE?'Close RTG and open it again.':'Is the server still running?';
 
 /* Saved data is checked before it is used, so a damaged file can't break the app */
@@ -313,13 +316,14 @@ ${p.full.length?`<p style="margin-bottom:14px;font-weight:600">Shorter than usua
 ${w.length?`<details style="margin-top:18px"><summary>Sets in the last 7 days</summary><dl>${w.map(([m,c])=>`<div><dt>${m}</dt><dd>${c}</dd></div>`).join('')}</dl><p class="soft sm">More than about ${MANY} a week for one muscle group doesn’t help much.</p></details>`:''}</div></section>`};
 const review=()=>`<section><div><h2>Check your workout</h2><div class="row" style="flex-wrap:${pics.length>1?'wrap':'nowrap'};align-items:flex-start">${pics.map(p=>`<img class="pic" src="${p}" alt="Your screenshot">`).join('')}<p>${draft.plan?'Change anything that went differently, then save.':LIVE?(pics.length?`Check that this matches your screenshot${pics.length>1?'s':''}. You can fix anything before saving.`:'Fill in your sets and save.'):'This demo can’t read pictures, so it filled in an example. The real app fills this in from your screenshot, and you fix anything it got wrong.'}</p></div>
 <div class="two" style="margin-top:16px"><label>Workout<input id="dname" data-f="name" maxlength="60" value="${esc(draft.name)}"></label><label>Date<input id="dday" data-f="day" type="date" max="${iso(Date.now())}" value="${esc(draft.day)}"></label></div>
+<p class="soft sm" style="margin-top:8px">Adding an older workout? Change the date to the day you did it.</p>
 ${draft.ex.map((e,i)=>`<div class="ex"><input id="n${i}" data-n="${i}" value="${esc(e.n)}" placeholder="Exercise" aria-label="Exercise name">${e.sets.map((s,j)=>`<div class="set"><span class="soft">Set ${j+1}</span><input id="k${i}-${j}" data-s="${i},${j},0" inputmode="decimal" value="${esc(s[0])}" aria-label="Kilos, set ${j+1}"><input id="r${i}-${j}" data-s="${i},${j},1" inputmode="numeric" value="${esc(s[1])}" aria-label="Reps, set ${j+1}"><button data-rm="${i},${j}" aria-label="Remove set ${j+1}">×</button></div>`).join('')}<button data-add="${i}">Add a set</button></div>`).join('')}
 <button data-do="addex" style="margin-top:20px">Add an exercise</button>
 <p class="soft sm" style="margin-top:14px">First box is kilos, second is reps.</p>
 <div class="row" style="margin-top:16px"><button class="go" data-do="keep">Save workout</button><button data-do="drop">Cancel</button></div></div></section>`;
 const gymList=()=>{const mine=[...S.sessions].map(s=>({t:s.t,s})),have=new Set(S.sessions.map(s=>iso(s.t))),seen=new Set();
   if(LIVE)[...H.workouts].filter(isGym).sort((a,b)=>b.minutes-a.minutes).forEach(w=>{const d=dayOf(w.start);if(!have.has(d)&&!seen.has(d)){seen.add(d);mine.push({t:noon(d),w})}});
-  return mine.sort((a,b)=>b.t-a.t).slice(0,12)};
+  return mine.sort((a,b)=>b.t-a.t)};
 const gym=()=>{if(busy)return`<section class="hero yel"><div><h1>Reading your screenshot${pics.length>1?'s':''}</h1><p class="say" style="margin:14px 0 20px">This usually takes a few seconds.</p><div class="row" style="align-items:flex-start">${pics.map(p=>`<img src="${p}" alt="Your screenshot" style="max-width:${pics.length>1?'calc(50% - 8px)':'100%'};max-height:${pics.length>1?34:50}vh;border-radius:14px">`).join('')}</div></div></section>`;
 if(draft)return review();const L=lifts();if(!L.includes(S.lift))S.lift=L[0]||'';const h=S.lift?hist(S.lift):[],z=h.at(-1),up=z?z.kg-h[0].kg:0,G=gymList();return`
 <section class="hero yel"><div><h1>${z?esc(S.lift):'Gym'}</h1>${z?`<p class="big">${num(z.kg)}<small>kg</small></p><p class="say">${z.r} reps in your best set. ${h.length<2?'Your first one here':up>0?'Up '+num(up)+' kg since '+dm(h[0].t):up<0?'Down '+num(-up)+' kg since '+dm(h[0].t):'Same weight since '+dm(h[0].t)}.</p>
@@ -329,7 +333,8 @@ ${plates(S.lift,z.kg)?`<svg id="bar" height="92" style="margin:18px 0 6px" aria-
 <label class="shot">Add workout screenshots<input id="shot" type="file" accept="image/*" multiple aria-label="Add workout screenshots"></label>
 <p class="sm" style="margin-top:8px;font-weight:600">Long workout? Pick up to ${MAX_PICS} pictures of it at once.</p>
 <button data-do="${LIVE?'type':'example'}" style="margin-top:10px;width:100%;background:#ffffff73">${LIVE?'Type it in yourself':'Try it without a picture'}</button></div></section>${suggestion()}
-<section${S.sessions.length?' style="padding-top:6px"':''}><div><h2>Workouts</h2>${G.length?G.map(({t,s,w})=>s?`<details><summary>${esc(s.name)}<span>${wd(t)}</span></summary>${s.ex.map(e=>`<p><b>${esc(e.n)}</b><br>${e.sets.map(x=>num(x[0])+' kg × '+num(x[1])).join(', ')}</p>`).join('')}<button data-del="${esc(s.id)}" style="margin:4px 0 14px">Delete workout</button></details>`:`<div class="plain">Gym session${w.minutes<=180?`, ${w.minutes} min`:''}<span>${wd(t)}</span></div>`).join(''):'<p class="soft">No workouts yet.</p>'}
+<section${S.sessions.length?' style="padding-top:6px"':''}><div><h2>Workouts</h2>${G.length?(allGym?G:G.slice(0,12)).map(({t,s,w})=>s?`<details><summary>${esc(s.name)}<span>${wd(t)}</span></summary>${s.ex.map(e=>`<p><b>${esc(e.n)}</b><br>${e.sets.map(x=>num(x[0])+' kg × '+num(x[1])).join(', ')}</p>`).join('')}<button data-del="${esc(s.id)}" style="margin:4px 0 14px">Delete workout</button></details>`:`<div class="plain">Gym session${w.minutes<=180?`, ${w.minutes} min`:''}<span>${wd(t)}</span></div>`).join(''):'<p class="soft">No workouts yet.</p>'}
+${G.length>12?`<button data-do="all" style="margin-top:16px">${allGym?'Show fewer':`Show all ${G.length}`}</button>`:''}
 ${LIVE&&G.some(g=>g.w)?'<p class="soft sm" style="margin-top:12px">Sessions without sets were found automatically. Add a screenshot with the same date to fill in the details.</p>':''}</div></section>`};
 
 const avg7=()=>{const w=weights();return w.map(x=>({t:x.t,kg:x.kg,a:mean(w.filter(y=>y.t<=x.t&&x.t-y.t<6.5*DAY).map(y=>y.kg))}))};
@@ -452,6 +457,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   else if(d.do==='nokey')setKey('');
   else if(d.do==='update')update(b);
   else if(d.do==='why'){why=!why;render()}
+  else if(d.do==='all'){allGym=!allGym;render()}
   else if(d.do==='again')start();
   else if(d.do==='example'){pics=[];example()}
   else if(d.do==='plan'){const p=nextWorkout()?.plan;if(p){pics=[];openDraft({plan:true,name:p.name,ex:p.ex.map(e=>({n:e.n,sets:e.sets}))})}}
@@ -461,7 +467,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   else if(d.do==='keep'){const ex=draft.ex.map(x=>({n:x.n.trim(),sets:x.sets.map(s=>[n0(s[0]),Math.round(n0(s[1]))]).filter(s=>s[0]>=0&&s[1]>0)})).filter(x=>x.n&&x.sets.length);
     if(!ex.length)return toast('Fill in a name and at least one set first');if(!/^\d{4}-\d\d-\d\d$/.test(draft.day)||noon(draft.day)>ago(0))return toast('Pick today or an earlier date');
     const best=ex.filter(x=>{const h=hist(x.n);return h.length&&top1(x)[0]>Math.max(...h.map(q=>q.kg))}).map(x=>x.n+' '+num(top1(x)[0])+' kg');
-    const id='u'+Date.now(),made={id,t:noon(draft.day),name:draft.name.trim()||'Workout',ex};S.sessions=[...S.sessions,made];S.lift=ex[0].n;draft=null;pics=[];change();scrollTo(0,0);const say=()=>toast(best.length?'New best! '+best.slice(0,2).join(', '):'Workout saved',()=>S.sessions=S.sessions.filter(s=>s.id!==id));
+    const id='u'+Date.now(),made={id,t:noon(draft.day),name:draft.name.trim()||'Workout',ex};S.sessions=[...S.sessions,made];S.lift=ex[0].n;draft=null;pics=[];change();scrollTo(0,0);const say=()=>toast(best.length?'New best! '+best.slice(0,2).join(', '):since(made.t)?'Workout saved for '+wd(made.t):'Workout saved',()=>S.sessions=S.sessions.filter(s=>s.id!==id));
     if(isLeg(made)&&since(made.t)<=1)legDay(made.t,say);else say()}
   else if(d.do==='reset'){const old=S;S=fresh();change();toast('Demo reset',()=>S=old)}
 });
