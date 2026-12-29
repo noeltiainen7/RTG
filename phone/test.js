@@ -19,17 +19,18 @@ li b{grid-column:1}li span{grid-column:1;font-size:14px;color:#5b5470;overflow-w
 label{display:block;background:#1b1030;color:#fff;border-radius:14px;padding:16px;text-align:center;font-weight:700;position:relative}
 input{position:absolute;inset:0;opacity:0;width:100%}#info{font-size:13px;margin-top:16px}
 </style></head><body>
-<h1>RTG phone test</h1><p id="sum">Checking...</p>
+<h1>RTG phone test 2</h1><p id="sum">The page is showing. Checking...</p>
 <ul id="list"></ul>
 <label>Pick any screenshot<input id="pic" type="file" accept="image/*"></label>
 <p id="info"></p>
 <script>
-// Questions wait in a line until the script outside the page collects them
-var line=[],answers={},wake=null,count=0;
-function ask(kind,data){return new Promise(function(done){var id=++count;answers[id]=done;line.push({id:id,kind:kind,data:data});hand()})}
-function hand(){if(wake&&line.length){var w=wake;wake=null;w(JSON.stringify(line.shift()))}}
-function rtgNext(done){wake=done;hand()}
-function rtgAnswer(id,value){answers[id](value);delete answers[id]}
+// Questions wait in a line. The page knocks, then the script outside collects them
+var line=[],answers={},count=0;
+function knock(){if(line.length)location.href="https://rtg.invalid/knock"}
+function ask(kind,data){return new Promise(function(done){var id=++count;answers[id]=done;line.push({id:id,kind:kind,data:data});knock()})}
+function rtgTake(){var all=JSON.stringify(line);line=[];return all}
+function rtgAnswer(id,value){if(answers[id])answers[id](value);delete answers[id]}
+setInterval(knock,2000);
 
 var tests=[["bridge","Page and script can talk"],["save","Saving data"],["key","Safe storage for keys"],["google","Reaching Google"],["claude","Reaching Claude"],["pic","Reading a screenshot"],["back","Coming back to the app"]],state={};
 function show(){
@@ -55,13 +56,13 @@ document.addEventListener("visibilitychange",function(){
   if(document.hidden)left=Date.now();
   else if(left){var away=Math.round((Date.now()-left)/1000);left=0;if(away>=5)test("back",away)}});
 var probe=document.createElement("div");probe.style.cssText="position:fixed;top:0;height:env(safe-area-inset-top)";document.body.append(probe);
-document.getElementById("info").textContent="Screen "+innerWidth+" x "+innerHeight+", top "+probe.offsetHeight+". "+(navigator.userAgent.match(/OS [\\d_]+/)||[""])[0].replace(/_/g,".");
+document.getElementById("info").textContent="Screen "+innerWidth+" x "+innerHeight+", top "+probe.offsetHeight+". iOS ${Device.systemVersion()}.";
 </script></body></html>`;
 
 // A wrong or missing login is the right answer here: it shows that the service was reached
 async function reach(url, expected, body) {
   const request = new Request(url);
-  request.timeoutInterval = 15;
+  request.timeoutInterval = 8;
   if (body) {
     request.method = "POST";
     request.headers = { "Content-Type": "application/x-www-form-urlencoded" };
@@ -73,7 +74,7 @@ async function reach(url, expected, body) {
 }
 
 const checks = {
-  bridge: async () => ({ ok: true, text: "Asked and answered" }),
+  bridge: async () => ({ ok: true, text: knocks ? "The page called the script" : "The script had to check on the page" }),
   save: async () => {
     const same = JSON.parse(files.readString(counter)).opened === opened;
     return { ok: same, text: opened === 1 ? "Opened once. Run the test again to see if it remembers" : `Remembers that you opened this ${opened} times` };
@@ -98,24 +99,69 @@ const checks = {
   back: async (seconds) => ({ ok: true, text: `Still working after ${seconds} seconds away` }),
 };
 
-const view = new WebView();
-await view.loadHTML(PAGE);
-let open = true;
-
-async function answerQuestions() {
-  while (open) {
-    const { id, kind, data } = JSON.parse(await view.evaluateJavaScript("rtgNext(completion)", true));
-    let result;
-    try {
-      result = await checks[kind](data);
-    } catch (error) {
-      result = { ok: false, text: String(error) };
-    }
-    await view.evaluateJavaScript(`rtgAnswer(${id}, ${JSON.stringify(result)}); 0`);
-  }
+function after(milliseconds, action, repeats = false) {
+  const timer = new Timer();
+  timer.timeInterval = milliseconds;
+  timer.repeats = repeats;
+  timer.schedule(action);
+  return timer;
 }
 
-answerQuestions().catch((error) => console.error(String(error)));
+const view = new WebView();
+let ready = false;
+let busy = false;
+let knocks = 0;
+
+// Talking to the page while it opens can leave the screen black, so nothing
+// is sent to it until it has been on screen for a moment.
+async function collect() {
+  if (!ready || busy) return;
+  busy = true;
+  try {
+    const questions = JSON.parse(await view.evaluateJavaScript("rtgTake()"));
+    for (const { id, kind, data } of questions) {
+      let result;
+      try {
+        result = await checks[kind](data);
+      } catch (error) {
+        result = { ok: false, text: String(error) };
+      }
+      await view.evaluateJavaScript(`rtgAnswer(${id}, ${JSON.stringify(result)}); 0`);
+    }
+  } catch (error) {
+    console.error(String(error));
+  }
+  busy = false;
+}
+
+view.shouldAllowRequest = (request) => {
+  if (!request.url.startsWith("https://rtg.invalid")) return true;
+  knocks += 1;
+  collect();
+  return false;
+};
+
+const hello = new Alert();
+hello.title = "RTG test 2 started";
+hello.message = `iOS ${Device.systemVersion()}. Press OK to open the page. If it stays black, wait 40 seconds.`;
+hello.addAction("OK");
+await hello.present();
+
+// Open the page even if Scriptable never says that it finished loading
+await new Promise((done) => {
+  const limit = after(10000, done);
+  view.loadHTML(PAGE).then(() => {
+    limit.invalidate();
+    done();
+  });
+});
+
+const start = after(1500, () => (ready = true));
+// If the page can't call the script, the script checks on the page instead
+let checking;
+const backup = after(8000, () => {
+  if (!knocks) checking = after(1000, collect, true);
+});
 await view.present(true);
-open = false;
+for (const timer of [start, backup, checking]) if (timer) timer.invalidate();
 Script.complete();
